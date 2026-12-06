@@ -1,10 +1,11 @@
-const CACHE_NAME = "olhar-passeio-ibrtec-v2";
+const CACHE_NAME = "olhar-passeio-ibrtec-v3";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.json",
+  "./logo-ibrtec.png",
   "./pwa-192.png",
   "./pwa-512.png",
   "./js/voice-command.js"
