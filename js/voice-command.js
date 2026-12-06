@@ -141,6 +141,21 @@
       }
     }
 
+    if (cleaned.includes("detalh")) {
+      const btn = document.getElementById("btnDetailMore");
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
+
+    if (cleaned.includes("repet")) {
+      const btn = document.getElementById("btnRepeatVoice");
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
     if (cleaned.includes("alerta") || cleaned.includes("semáforo") || cleaned.includes("semaforo") || cleaned.includes("degrau")) {
       const btn = document.getElementById("btnCriticalAlert");
       if (btn) {
