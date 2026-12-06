@@ -1,4 +1,4 @@
-const CACHE_NAME = "olhar-passeio-ibrtec-v5";
+const CACHE_NAME = "olhar-passeio-ibrtec-v6";
 
 const CORE_ASSETS = [
   "./",

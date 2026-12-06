@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#050608" />
   <meta name="google" content="notranslate" />
-  <meta name="description" content="Olhar ao Vivo — Passeio: apoio contínuo por voz e alertas para rua e praça (IBRTEC)." />
+  <meta name="description" content="Olhar ao Vivo — Passeio: apoio contínuo por voz e visão computacional para rua e praça (IBRTEC)." />
   <title>Olhar ao Vivo — Passeio</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./logo-ibrtec.png" />
@@ -43,7 +43,7 @@
         🎙️ Comando por Voz
       </button>
       <span id="voiceStatusText" class="voice-status" role="status" aria-live="polite">
-        Toque para falar um comando.
+        Toque para falar (ex: "iniciar", "detalhar mais", "repetir").
       </span>
     </section>
 
@@ -125,15 +125,58 @@
         <p id="alertMessage" class="alert-message">Nenhum relato emitido ainda.</p>
       </div>
 
-      <div class="secondary-actions">
-        <button id="btnCriticalAlert" type="button" class="btn btn-warning">
-          Alerta Crítico (Semáforo/Degrau)
-        </button>
-        <button id="btnSimulateFailure" type="button" class="btn btn-outline">
+      <div class="actions-row" style="margin-top: 10px;" role="group" aria-label="Ações rápidas de narração">
+        <button id="btnRepeatVoice" type="button" class="btn btn-secondary">Repetir Voz</button>
+        <button id="btnDetailMore" type="button" class="btn btn-primary">Detalhar Mais</button>
+        <button id="btnCriticalAlert" type="button" class="btn btn-warning">Alerta Crítico</button>
+      </div>
+
+      <div style="margin-top: 8px;">
+        <button id="btnSimulateFailure" type="button" class="btn btn-outline" style="width: 100%;">
           Simular Falha Rede/API
         </button>
       </div>
     </section>
+
+    <details class="card api-settings-card" style="cursor: pointer;">
+      <summary style="font-weight: 700; color: var(--accent); font-size: 0.92rem;">
+        ▶ Configurações de API, Voz e Teste
+      </summary>
+      <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px; cursor: default;">
+        <div class="field-group">
+          <label for="apiProviderSelect">Provedor de Visão (API)</label>
+          <select id="apiProviderSelect">
+            <option value="gemini" selected>Google Gemini (gemini-2.5-flash)</option>
+            <option value="custom">Endpoint HTTP Personalizado (JSON)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="apiKeyInput">Chave da API (salva apenas neste celular)</label>
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="Cole sua API Key (ex: AIzaSy...)"
+            style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
+          />
+        </div>
+
+        <div class="field-group" id="customEndpointGroup" style="display: none;">
+          <label for="customEndpointInput">URL do Endpoint Personalizado</label>
+          <input
+            id="customEndpointInput"
+            type="url"
+            placeholder="https://sua-api.exemplo.com/analisar"
+            style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
+          />
+        </div>
+
+        <button id="btnSaveApiConfig" type="button" class="btn btn-primary">
+          Salvar Configuração da API
+        </button>
+        <span id="apiConfigStatus" style="font-size: 0.78rem; color: var(--muted);"></span>
+      </div>
+    </details>
 
     <section class="card log-card" aria-label="Registro de eventos">
       <h2>Registro de Eventos (mais recentes primeiro)</h2>
@@ -143,9 +186,11 @@
 
   <script>
     (() => {
-      // Opcional: informe URL e chave da API externa de visão quando desejar envio real de quadros.
-      const API_ENDPOINT = "";
-      const API_KEY = "";
+      const STORAGE_KEYS = {
+        provider: "olhar_passeio_api_provider",
+        apiKey: "olhar_passeio_api_key",
+        customUrl: "olhar_passeio_custom_url"
+      };
 
       const durationSelect = document.getElementById("durationSelect");
       const cadenceSelect = document.getElementById("cadenceSelect");
@@ -155,8 +200,17 @@
       const btnStart = document.getElementById("btnStart");
       const btnPause = document.getElementById("btnPause");
       const btnStop = document.getElementById("btnStop");
+      const btnRepeatVoice = document.getElementById("btnRepeatVoice");
+      const btnDetailMore = document.getElementById("btnDetailMore");
       const btnCriticalAlert = document.getElementById("btnCriticalAlert");
       const btnSimulateFailure = document.getElementById("btnSimulateFailure");
+
+      const apiProviderSelect = document.getElementById("apiProviderSelect");
+      const apiKeyInput = document.getElementById("apiKeyInput");
+      const customEndpointGroup = document.getElementById("customEndpointGroup");
+      const customEndpointInput = document.getElementById("customEndpointInput");
+      const btnSaveApiConfig = document.getElementById("btnSaveApiConfig");
+      const apiConfigStatus = document.getElementById("apiConfigStatus");
 
       const statusBadge = document.getElementById("statusBadge");
       const remainingTimeEl = document.getElementById("remainingTime");
@@ -180,6 +234,9 @@
       let canvasEl = null;
       let mediaStream = null;
       let cameraActive = false;
+      let lastCapturedFrame = null;
+      let lastSpokenNarration = "Nenhum relato emitido ainda.";
+      let isRequestingVision = false;
 
       let totalSeconds = (Number(durationSelect?.value) || 20) * 60;
       let remainingSeconds = totalSeconds;
@@ -191,6 +248,46 @@
       let tickTimer = null;
       let cadenceAccumulator = 0;
 
+      // Carrega configurações salvas da API
+      function loadApiConfig() {
+        const savedProvider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
+        const savedKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+        const savedUrl = localStorage.getItem(STORAGE_KEYS.customUrl) || "";
+
+        if (apiProviderSelect) apiProviderSelect.value = savedProvider;
+        if (apiKeyInput) apiKeyInput.value = savedKey;
+        if (customEndpointInput) customEndpointInput.value = savedUrl;
+        if (customEndpointGroup) {
+          customEndpointGroup.style.display = savedProvider === "custom" ? "flex" : "none";
+        }
+        if (apiConfigStatus) {
+          apiConfigStatus.textContent = savedKey
+            ? "Chave de API carregada neste dispositivo."
+            : "Nenhuma chave configurada (usará contingência local se sem API).";
+        }
+      }
+
+      apiProviderSelect?.addEventListener("change", () => {
+        if (customEndpointGroup) {
+          customEndpointGroup.style.display = apiProviderSelect.value === "custom" ? "flex" : "none";
+        }
+      });
+
+      btnSaveApiConfig?.addEventListener("click", () => {
+        const provider = apiProviderSelect?.value || "gemini";
+        const key = (apiKeyInput?.value || "").trim();
+        const url = (customEndpointInput?.value || "").trim();
+
+        localStorage.setItem(STORAGE_KEYS.provider, provider);
+        localStorage.setItem(STORAGE_KEYS.apiKey, key);
+        localStorage.setItem(STORAGE_KEYS.customUrl, url);
+
+        if (apiConfigStatus) {
+          apiConfigStatus.textContent = "Configurações salvas com segurança no aparelho!";
+        }
+        speakAlert("Configurações de API salvas.");
+      });
+
       function formatMMSS(sec) {
         const safe = Math.max(0, Math.floor(sec));
         const mm = String(Math.floor(safe / 60)).padStart(2, "0");
@@ -200,6 +297,7 @@
 
       function speakAlert(text) {
         if (!("speechSynthesis" in window) || !text) return;
+        lastSpokenNarration = text;
         try {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(text);
@@ -248,7 +346,7 @@
           videoEl.playsInline = true;
           videoEl.muted = true;
           videoEl.style.width = "100%";
-          videoEl.style.maxHeight = "210px";
+          videoEl.style.maxHeight = "220px";
           videoEl.style.borderRadius = "8px";
           videoEl.style.marginTop = "8px";
           videoEl.style.objectFit = "cover";
@@ -275,7 +373,7 @@
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           apiFailures += 1;
-          addLog("Câmera/API", "Câmera indisponível neste navegador; mantendo relato local.");
+          addLog("Câmera/API", "Câmera indisponível neste navegador.");
           return false;
         }
 
@@ -289,11 +387,11 @@
             videoEl.style.display = "block";
           }
           cameraActive = true;
-          addLog("Câmera", "Câmera ativada no modo Câmera / API.");
+          addLog("Câmera", "Câmera traseira ativada.");
           return true;
         } catch (_) {
           apiFailures += 1;
-          const errMsg = "Permissão de câmera negada ou indisponível; usando relato local.";
+          const errMsg = "Permissão de câmera negada ou indisponível.";
           addLog("Câmera", errMsg);
           speakAlert(errMsg);
           return false;
@@ -314,46 +412,91 @@
 
       function captureFrameBase64() {
         if (!videoEl || !canvasEl || !cameraActive || videoEl.readyState < 2) return null;
-        const w = videoEl.videoWidth || 640;
-        const h = videoEl.videoHeight || 480;
+        const w = Math.min(videoEl.videoWidth || 640, 800);
+        const h = Math.round(w * ((videoEl.videoHeight || 480) / (videoEl.videoWidth || 640)));
         canvasEl.width = w;
         canvasEl.height = h;
         const ctx = canvasEl.getContext("2d");
         if (!ctx) return null;
         ctx.drawImage(videoEl, 0, 0, w, h);
-        return canvasEl.toDataURL("image/jpeg", 0.65);
+        const dataUrl = canvasEl.toDataURL("image/jpeg", 0.7);
+        lastCapturedFrame = dataUrl;
+        return dataUrl;
       }
 
-      async function requestApiDescription(frameDataUrl, fallbackPhrase) {
-        if (!API_ENDPOINT) {
-          return { text: fallbackPhrase, fromApi: false };
+      async function analyzeFrameWithVisionAPI(frameDataUrl, detailed = false) {
+        const provider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
+        const apiKey = (localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
+        const customUrl = (localStorage.getItem(STORAGE_KEYS.customUrl) || "").trim();
+
+        const promptText = detailed
+          ? "Você é um guia de acessibilidade visual para uma pessoa caminhando na rua ou praça. Descreva esta imagem em português de forma clara e detalhada (em até 3 frases curtas): identifique obstáculos, degraus, meios-fios, pessoas, veículos, placas ou textos visíveis e suas posições relativas (esquerda, centro, direita, perto ou longe)."
+          : "Você é um guia rápido de mobilidade urbana para pessoa cega. Em apenas 1 frase curta e direta em português (máximo 18 palavras), informe o que há imediatamente à frente e se há algum obstáculo, degrau ou passagem livre.";
+
+        if (provider === "gemini") {
+          if (!apiKey) return null;
+          const base64Clean = frameDataUrl.split(",")[1];
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: promptText },
+                    {
+                      inline_data: {
+                        mime_type: "image/jpeg",
+                        data: base64Clean
+                      }
+                    }
+                  ]
+                }
+              ],
+              generationConfig: {
+                temperature: 0.2,
+                maxOutputTokens: detailed ? 220 : 80
+              }
+            })
+          });
+
+          if (!response.ok) {
+            throw new Error(`Gemini HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (!text) throw new Error("Resposta vazia da API");
+          return text;
         }
 
-        const headers = { "Content-Type": "application/json" };
-        if (API_KEY) {
-          headers.Authorization = `Bearer ${API_KEY}`;
+        if (provider === "custom" && customUrl) {
+          const headers = { "Content-Type": "application/json" };
+          if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+          const response = await fetch(customUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              image: frameDataUrl,
+              detailed,
+              prompt: promptText,
+              language: "pt-BR"
+            })
+          });
+
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          return data.description || data.text || data.message || null;
         }
 
-        const res = await fetch(API_ENDPOINT, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            image: frameDataUrl,
-            language: "pt-BR",
-            context: "passeio_urbano_acessibilidade"
-          })
-        });
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        const apiText = data.description || data.text || data.message || fallbackPhrase;
-        return { text: apiText, fromApi: true };
+        return null;
       }
 
       async function runSimulationCycle() {
+        if (isRequestingVision) return;
         cycles += 1;
         const isCameraMode = modeSelect?.value === "camera";
         const titleEl = simulationViewportEl?.querySelector(".sim-title");
@@ -364,9 +507,7 @@
         if (failureNextCycle) {
           failureNextCycle = false;
           apiFailures += 1;
-          const msg = isCameraMode
-            ? "Falha de rede/API simulada. Mantendo orientação local de segurança."
-            : "Falha temporária simulada. Mantendo modo local de segurança.";
+          const msg = "Falha de rede/API simulada. Mantendo orientação local de segurança.";
           if (alertTagEl) alertTagEl.textContent = "FALHA API";
           if (alertMessageEl) alertMessageEl.textContent = msg;
           if (simulationSubtextEl) simulationSubtextEl.textContent = `Contingência ativa (ciclo #${cycles})`;
@@ -378,33 +519,96 @@
 
         const fallbackPhrase = scenarios[(cycles - 1) % scenarios.length];
         let finalPhrase = fallbackPhrase;
+        let tagLabel = "CONTEXTO";
 
         if (isCameraMode) {
           const camOk = await startCameraIfNeeded();
           const frame = camOk ? captureFrameBase64() : null;
-          if (API_ENDPOINT) {
+          const hasApiKey = Boolean((localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
+
+          if (frame && hasApiKey) {
             try {
-              const apiResult = await requestApiDescription(frame, fallbackPhrase);
-              finalPhrase = apiResult.text;
+              isRequestingVision = true;
+              if (simulationSubtextEl) simulationSubtextEl.textContent = "Analisando cena...";
+              const visionText = await analyzeFrameWithVisionAPI(frame, false);
+              if (visionText) {
+                finalPhrase = visionText;
+                tagLabel = "VISÃO AO VIVO";
+              }
             } catch (err) {
               apiFailures += 1;
-              finalPhrase = `API indisponível (${err.message}). Relato local: ${fallbackPhrase}`;
+              finalPhrase = `Erro API (${err.message}). Contingência: ${fallbackPhrase}`;
+              tagLabel = "CONTINGÊNCIA";
+            } finally {
+              isRequestingVision = false;
             }
           } else {
             finalPhrase = camOk
-              ? `Câmera ativa — ${fallbackPhrase}`
+              ? `Câmera ativa (configure a chave API abaixo para narração real) — ${fallbackPhrase}`
               : fallbackPhrase;
+            tagLabel = "CÂMERA LOCAL";
           }
         }
 
         if (simulationSubtextEl) {
-          simulationSubtextEl.textContent = `${finalPhrase} (ciclo #${cycles})`;
+          simulationSubtextEl.textContent = `Ciclo #${cycles} concluído`;
         }
-        if (alertTagEl) alertTagEl.textContent = isCameraMode ? "CÂMERA/API" : "CONTEXTO";
+        if (alertTagEl) alertTagEl.textContent = tagLabel;
         if (alertMessageEl) alertMessageEl.textContent = finalPhrase;
-        addLog(isCameraMode ? "Câmera/API" : "Relato", finalPhrase);
+        addLog(tagLabel, finalPhrase);
         speakAlert(finalPhrase);
         updateMetricsUI();
+      }
+
+      async function handleDetailMore() {
+        const isCameraMode = modeSelect?.value === "camera";
+        if (!isCameraMode) {
+          const simDetail = "Detalhe simulado: calçada com piso intertravado, guia rebaixada à frente e sem obstáculos baixos no trajeto central.";
+          if (alertTagEl) alertTagEl.textContent = "DETALHE";
+          if (alertMessageEl) alertMessageEl.textContent = simDetail;
+          addLog("Detalhar Mais", simDetail);
+          speakAlert(simDetail);
+          return;
+        }
+
+        await startCameraIfNeeded();
+        const frame = captureFrameBase64() || lastCapturedFrame;
+        const hasApiKey = Boolean((localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
+
+        if (!frame || !hasApiKey) {
+          const warn = !hasApiKey
+            ? "Configure sua chave de API na aba abaixo para usar o Detalhar Mais com a câmera."
+            : "Aguarde a câmera estabilizar para capturar detalhes.";
+          if (alertTagEl) alertTagEl.textContent = "AVISO API";
+          if (alertMessageEl) alertMessageEl.textContent = warn;
+          speakAlert(warn);
+          return;
+        }
+
+        try {
+          isRequestingVision = true;
+          if (alertTagEl) alertTagEl.textContent = "DETALHANDO...";
+          if (alertMessageEl) alertMessageEl.textContent = "Capturando e analisando detalhes da cena...";
+          speakAlert("Analisando detalhes.");
+
+          const detailedText = await analyzeFrameWithVisionAPI(frame, true);
+          if (detailedText) {
+            if (alertTagEl) alertTagEl.textContent = "DETALHE AO VIVO";
+            if (alertMessageEl) alertMessageEl.textContent = detailedText;
+            addLog("Detalhe API", detailedText);
+            speakAlert(detailedText);
+          }
+        } catch (err) {
+          apiFailures += 1;
+          const errText = `Não foi possível detalhar agora (${err.message}).`;
+          if (alertTagEl) alertTagEl.textContent = "FALHA DETALHE";
+          if (alertMessageEl) alertMessageEl.textContent = errText;
+          addLog("Falha Detalhe", errText);
+          speakAlert(errText);
+          updateMetricsUI();
+        } finally {
+          isRequestingVision = false;
+        }
       }
 
       function tick() {
@@ -532,6 +736,8 @@
       btnStart?.addEventListener("click", startSession);
       btnPause?.addEventListener("click", pauseSession);
       btnStop?.addEventListener("click", () => stopSession(false));
+      btnRepeatVoice?.addEventListener("click", () => speakAlert(lastSpokenNarration));
+      btnDetailMore?.addEventListener("click", handleDetailMore);
 
       btnCriticalAlert?.addEventListener("click", () => {
         const alertText = "Alerta imediato: semáforo vermelho e degrau à frente. Pare com segurança.";
@@ -549,6 +755,7 @@
         addLog("Agendamento", msg);
       });
 
+      loadApiConfig();
       updateButtonsAndBadge();
       updateMetricsUI();
     })();
