@@ -146,7 +146,7 @@
         <div class="field-group">
           <label for="apiProviderSelect">Provedor de Visão (API)</label>
           <select id="apiProviderSelect">
-            <option value="gemini" selected>Google Gemini (Auto: 2.0 / 1.5 Flash)</option>
+            <option value="gemini" selected>Google Gemini (Detecção Automática)</option>
             <option value="custom">Endpoint HTTP Personalizado (JSON)</option>
           </select>
         </div>
@@ -161,6 +161,16 @@
           />
         </div>
 
+        <div class="field-group">
+          <label for="geminiModelInput">Modelo Gemini (detectado automaticamente ou manual)</label>
+          <input
+            id="geminiModelInput"
+            type="text"
+            placeholder="Automático (ex: gemini-2.0-flash)"
+            style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
+          />
+        </div>
+
         <div class="field-group" id="customEndpointGroup" style="display: none;">
           <label for="customEndpointInput">URL do Endpoint Personalizado</label>
           <input
@@ -171,9 +181,14 @@
           />
         </div>
 
-        <button id="btnSaveApiConfig" type="button" class="btn btn-primary">
-          Salvar Configuração da API
-        </button>
+        <div class="actions-row" style="margin-top: 2px;">
+          <button id="btnSaveApiConfig" type="button" class="btn btn-primary">
+            Salvar Configuração
+          </button>
+          <button id="btnDetectModel" type="button" class="btn btn-secondary">
+            Detectar Modelo
+          </button>
+        </div>
         <span id="apiConfigStatus" style="font-size: 0.78rem; color: var(--muted);"></span>
       </div>
     </details>
@@ -189,6 +204,8 @@
       const STORAGE_KEYS = {
         provider: "olhar_passeio_api_provider",
         apiKey: "olhar_passeio_api_key",
+        modelName: "olhar_passeio_gemini_model",
+        apiVersion: "olhar_passeio_gemini_version",
         customUrl: "olhar_passeio_custom_url"
       };
 
@@ -207,9 +224,11 @@
 
       const apiProviderSelect = document.getElementById("apiProviderSelect");
       const apiKeyInput = document.getElementById("apiKeyInput");
+      const geminiModelInput = document.getElementById("geminiModelInput");
       const customEndpointGroup = document.getElementById("customEndpointGroup");
       const customEndpointInput = document.getElementById("customEndpointInput");
       const btnSaveApiConfig = document.getElementById("btnSaveApiConfig");
+      const btnDetectModel = document.getElementById("btnDetectModel");
       const apiConfigStatus = document.getElementById("apiConfigStatus");
 
       const statusBadge = document.getElementById("statusBadge");
@@ -251,18 +270,24 @@
       function loadApiConfig() {
         const savedProvider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
         const savedKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+        const savedModel = localStorage.getItem(STORAGE_KEYS.modelName) || "";
         const savedUrl = localStorage.getItem(STORAGE_KEYS.customUrl) || "";
 
         if (apiProviderSelect) apiProviderSelect.value = savedProvider;
         if (apiKeyInput) apiKeyInput.value = savedKey;
+        if (geminiModelInput) geminiModelInput.value = savedModel;
         if (customEndpointInput) customEndpointInput.value = savedUrl;
         if (customEndpointGroup) {
           customEndpointGroup.style.display = savedProvider === "custom" ? "flex" : "none";
         }
         if (apiConfigStatus) {
-          apiConfigStatus.textContent = savedKey
-            ? "Chave de API carregada neste dispositivo."
-            : "Nenhuma chave configurada (usará contingência local se sem API).";
+          if (savedKey) {
+            apiConfigStatus.textContent = savedModel
+              ? `Chave ativa • Modelo: ${savedModel}`
+              : "Chave ativa • Modelo será detectado automaticamente.";
+          } else {
+            apiConfigStatus.textContent = "Nenhuma chave configurada (contingência local ativa).";
+          }
         }
       }
 
@@ -275,16 +300,85 @@
       btnSaveApiConfig?.addEventListener("click", () => {
         const provider = apiProviderSelect?.value || "gemini";
         const key = (apiKeyInput?.value || "").trim();
+        const model = (geminiModelInput?.value || "").trim();
         const url = (customEndpointInput?.value || "").trim();
 
         localStorage.setItem(STORAGE_KEYS.provider, provider);
         localStorage.setItem(STORAGE_KEYS.apiKey, key);
+        localStorage.setItem(STORAGE_KEYS.modelName, model);
         localStorage.setItem(STORAGE_KEYS.customUrl, url);
 
         if (apiConfigStatus) {
-          apiConfigStatus.textContent = "Configurações salvas com segurança no aparelho!";
+          apiConfigStatus.textContent = "Configurações salvas no aparelho!";
         }
-        speakAlert("Configurações de API salvas.");
+        speakAlert("Configurações salvas.");
+      });
+
+      async function detectGeminiModel(apiKey) {
+        const versions = ["v1beta", "v1"];
+        const preferredOrder = [
+          "gemini-2.0-flash",
+          "gemini-2.0-flash-lite",
+          "gemini-1.5-flash",
+          "gemini-1.5-flash-8b",
+          "gemini-2.5-flash"
+        ];
+
+        for (const ver of versions) {
+          const listUrl = `https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(apiKey)}`;
+          const resp = await fetch(listUrl);
+          if (!resp.ok) continue;
+
+          const data = await resp.json();
+          const models = Array.isArray(data?.models) ? data.models : [];
+          const supported = models
+            .filter((m) =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes("generateContent")
+            )
+            .map((m) => String(m.name || "").replace(/^models\//, ""));
+
+          if (supported.length === 0) continue;
+
+          for (const pref of preferredOrder) {
+            if (supported.includes(pref)) {
+              return { model: pref, version: ver, available: supported };
+            }
+          }
+
+          const anyFlash = supported.find((name) => name.toLowerCase().includes("flash"));
+          const chosen = anyFlash || supported[0];
+          return { model: chosen, version: ver, available: supported };
+        }
+
+        throw new Error("Nenhum modelo disponível na conta para esta chave.");
+      }
+
+      btnDetectModel?.addEventListener("click", async () => {
+        const key = (apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
+        if (!key) {
+          if (apiConfigStatus) apiConfigStatus.textContent = "Cole a chave da API primeiro.";
+          return;
+        }
+
+        try {
+          if (apiConfigStatus) apiConfigStatus.textContent = "Consultando modelos disponíveis na chave...";
+          const info = await detectGeminiModel(key);
+          localStorage.setItem(STORAGE_KEYS.apiKey, key);
+          localStorage.setItem(STORAGE_KEYS.modelName, info.model);
+          localStorage.setItem(STORAGE_KEYS.apiVersion, info.version);
+          if (geminiModelInput) geminiModelInput.value = info.model;
+          if (apiConfigStatus) {
+            apiConfigStatus.textContent = `Modelo detectado: ${info.model} (${info.version})`;
+          }
+          addLog("API Gemini", `Modelo ativo: ${info.model} (${info.version})`);
+          speakAlert(`Modelo ${info.model} configurado.`);
+        } catch (err) {
+          if (apiConfigStatus) {
+            apiConfigStatus.textContent = `Falha ao detectar modelo: ${err.message}`;
+          }
+          addLog("API Gemini", `Erro ao listar modelos: ${err.message}`);
+        }
       });
 
       function formatMMSS(sec) {
@@ -423,6 +517,46 @@
         return dataUrl;
       }
 
+      async function callGeminiGenerate(apiKey, modelName, version, frameDataUrl, promptText, detailed) {
+        const base64Clean = frameDataUrl.split(",")[1];
+        const url = `https://generativelanguage.googleapis.com/${version}/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: promptText },
+                  {
+                    inline_data: {
+                      mime_type: "image/jpeg",
+                      data: base64Clean
+                    }
+                  }
+                ]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: detailed ? 240 : 90
+            }
+          })
+        });
+
+        if (!response.ok) {
+          const err = new Error(`Gemini HTTP ${response.status}`);
+          err.status = response.status;
+          throw err;
+        }
+
+        const data = await response.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!text) throw new Error("Resposta vazia da API");
+        return text;
+      }
+
       async function analyzeFrameWithVisionAPI(frameDataUrl, detailed = false) {
         const provider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
         const apiKey = (localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
@@ -434,49 +568,44 @@
 
         if (provider === "gemini") {
           if (!apiKey) return null;
-          const base64Clean = frameDataUrl.split(",")[1];
-          const modelsToTry = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash"];
-          let lastError = null;
 
-          for (const modelName of modelsToTry) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const response = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [
-                  {
-                    parts: [
-                      { text: promptText },
-                      {
-                        inline_data: {
-                          mime_type: "image/jpeg",
-                          data: base64Clean
-                        }
-                      }
-                    ]
-                  }
-                ],
-                generationConfig: {
-                  temperature: 0.2,
-                  maxOutputTokens: detailed ? 220 : 80
-                }
-              })
-            });
+          let modelName = (geminiModelInput?.value || localStorage.getItem(STORAGE_KEYS.modelName) || "").trim();
+          let version = localStorage.getItem(STORAGE_KEYS.apiVersion) || "v1beta";
 
-            if (response.ok) {
-              const data = await response.json();
-              const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-              if (text) return text;
-              lastError = new Error("Resposta vazia da API");
-            } else if (response.status === 404) {
-              lastError = new Error(`Gemini HTTP 404 (${modelName})`);
-            } else {
-              throw new Error(`Gemini HTTP ${response.status}`);
+          if (!modelName) {
+            const detected = await detectGeminiModel(apiKey);
+            modelName = detected.model;
+            version = detected.version;
+            localStorage.setItem(STORAGE_KEYS.modelName, modelName);
+            localStorage.setItem(STORAGE_KEYS.apiVersion, version);
+            if (geminiModelInput) geminiModelInput.value = modelName;
+            if (apiConfigStatus) {
+              apiConfigStatus.textContent = `Modelo detectado: ${modelName} (${version})`;
             }
           }
 
-          throw lastError || new Error("Gemini HTTP 404");
+          try {
+            return await callGeminiGenerate(apiKey, modelName, version, frameDataUrl, promptText, detailed);
+          } catch (err) {
+            if (err.status === 404) {
+              const detected = await detectGeminiModel(apiKey);
+              localStorage.setItem(STORAGE_KEYS.modelName, detected.model);
+              localStorage.setItem(STORAGE_KEYS.apiVersion, detected.version);
+              if (geminiModelInput) geminiModelInput.value = detected.model;
+              if (apiConfigStatus) {
+                apiConfigStatus.textContent = `Modelo atualizado: ${detected.model} (${detected.version})`;
+              }
+              return await callGeminiGenerate(
+                apiKey,
+                detected.model,
+                detected.version,
+                frameDataUrl,
+                promptText,
+                detailed
+              );
+            }
+            throw err;
+          }
         }
 
         if (provider === "custom" && customUrl) {
@@ -531,7 +660,7 @@
         if (isCameraMode) {
           const camOk = await startCameraIfNeeded();
           const frame = camOk ? captureFrameBase64() : null;
-          const hasApiKey = Boolean((localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
+          const hasApiKey = Boolean((apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
 
           if (frame && hasApiKey) {
             try {
@@ -580,7 +709,7 @@
 
         await startCameraIfNeeded();
         const frame = captureFrameBase64() || lastCapturedFrame;
-        const hasApiKey = Boolean((localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
+        const hasApiKey = Boolean((apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
 
         if (!frame || !hasApiKey) {
           const warn = !hasApiKey
