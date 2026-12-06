@@ -143,6 +143,10 @@
 
   <script>
     (() => {
+      // Opcional: informe URL e chave da API externa de visão quando desejar envio real de quadros.
+      const API_ENDPOINT = "";
+      const API_KEY = "";
+
       const durationSelect = document.getElementById("durationSelect");
       const cadenceSelect = document.getElementById("cadenceSelect");
       const modeSelect = document.getElementById("modeSelect");
@@ -158,6 +162,7 @@
       const remainingTimeEl = document.getElementById("remainingTime");
       const elapsedTimeEl = document.getElementById("elapsedTime");
       const cyclesSummaryEl = document.getElementById("cyclesSummary");
+      const simulationViewportEl = document.getElementById("simulationViewport");
       const simulationSubtextEl = document.getElementById("simulationSubtext");
       const alertTagEl = document.getElementById("alertTag");
       const alertMessageEl = document.getElementById("alertMessage");
@@ -170,6 +175,11 @@
         "Faixa de pedestres sinalizada adiante com movimento moderado.",
         "Área aberta de praça com banco e canteiro à esquerda."
       ];
+
+      let videoEl = null;
+      let canvasEl = null;
+      let mediaStream = null;
+      let cameraActive = false;
 
       let totalSeconds = (Number(durationSelect?.value) || 20) * 60;
       let remainingSeconds = totalSeconds;
@@ -230,13 +240,133 @@
         if (btnStop) btnStop.disabled = state === "stopped";
       }
 
-      function runSimulationCycle() {
+      function ensureCameraElements() {
+        if (!simulationViewportEl) return;
+        if (!videoEl) {
+          videoEl = document.createElement("video");
+          videoEl.autoplay = true;
+          videoEl.playsInline = true;
+          videoEl.muted = true;
+          videoEl.style.width = "100%";
+          videoEl.style.maxHeight = "210px";
+          videoEl.style.borderRadius = "8px";
+          videoEl.style.marginTop = "8px";
+          videoEl.style.objectFit = "cover";
+          videoEl.style.display = "none";
+          simulationViewportEl.appendChild(videoEl);
+        }
+        if (!canvasEl) {
+          canvasEl = document.createElement("canvas");
+        }
+      }
+
+      async function startCameraIfNeeded() {
+        if (modeSelect?.value !== "camera") {
+          stopCamera();
+          return false;
+        }
+
+        ensureCameraElements();
+
+        if (cameraActive && mediaStream) {
+          if (videoEl) videoEl.style.display = "block";
+          return true;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          apiFailures += 1;
+          addLog("Câmera/API", "Câmera indisponível neste navegador; mantendo relato local.");
+          return false;
+        }
+
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false
+          });
+          if (videoEl) {
+            videoEl.srcObject = mediaStream;
+            videoEl.style.display = "block";
+          }
+          cameraActive = true;
+          addLog("Câmera", "Câmera ativada no modo Câmera / API.");
+          return true;
+        } catch (_) {
+          apiFailures += 1;
+          const errMsg = "Permissão de câmera negada ou indisponível; usando relato local.";
+          addLog("Câmera", errMsg);
+          speakAlert(errMsg);
+          return false;
+        }
+      }
+
+      function stopCamera() {
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          mediaStream = null;
+        }
+        cameraActive = false;
+        if (videoEl) {
+          videoEl.srcObject = null;
+          videoEl.style.display = "none";
+        }
+      }
+
+      function captureFrameBase64() {
+        if (!videoEl || !canvasEl || !cameraActive || videoEl.readyState < 2) return null;
+        const w = videoEl.videoWidth || 640;
+        const h = videoEl.videoHeight || 480;
+        canvasEl.width = w;
+        canvasEl.height = h;
+        const ctx = canvasEl.getContext("2d");
+        if (!ctx) return null;
+        ctx.drawImage(videoEl, 0, 0, w, h);
+        return canvasEl.toDataURL("image/jpeg", 0.65);
+      }
+
+      async function requestApiDescription(frameDataUrl, fallbackPhrase) {
+        if (!API_ENDPOINT) {
+          return { text: fallbackPhrase, fromApi: false };
+        }
+
+        const headers = { "Content-Type": "application/json" };
+        if (API_KEY) {
+          headers.Authorization = `Bearer ${API_KEY}`;
+        }
+
+        const res = await fetch(API_ENDPOINT, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            image: frameDataUrl,
+            language: "pt-BR",
+            context: "passeio_urbano_acessibilidade"
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const apiText = data.description || data.text || data.message || fallbackPhrase;
+        return { text: apiText, fromApi: true };
+      }
+
+      async function runSimulationCycle() {
         cycles += 1;
-        const modeLabel = modeSelect?.value === "camera" ? "Câmera/API" : "Simulação";
+        const isCameraMode = modeSelect?.value === "camera";
+        const titleEl = simulationViewportEl?.querySelector(".sim-title");
+        if (titleEl) {
+          titleEl.textContent = isCameraMode ? "Modo Câmera / API Ativo" : "Modo Simulação Ativo";
+        }
+
         if (failureNextCycle) {
           failureNextCycle = false;
           apiFailures += 1;
-          const msg = `Falha temporária de rede/API no ${modeLabel}. Mantendo modo local de segurança.`;
+          const msg = isCameraMode
+            ? "Falha de rede/API simulada. Mantendo orientação local de segurança."
+            : "Falha temporária simulada. Mantendo modo local de segurança.";
           if (alertTagEl) alertTagEl.textContent = "FALHA API";
           if (alertMessageEl) alertMessageEl.textContent = msg;
           if (simulationSubtextEl) simulationSubtextEl.textContent = `Contingência ativa (ciclo #${cycles})`;
@@ -246,14 +376,34 @@
           return;
         }
 
-        const phrase = scenarios[(cycles - 1) % scenarios.length];
-        if (simulationSubtextEl) {
-          simulationSubtextEl.textContent = `${phrase} (ciclo #${cycles})`;
+        const fallbackPhrase = scenarios[(cycles - 1) % scenarios.length];
+        let finalPhrase = fallbackPhrase;
+
+        if (isCameraMode) {
+          const camOk = await startCameraIfNeeded();
+          const frame = camOk ? captureFrameBase64() : null;
+          if (API_ENDPOINT) {
+            try {
+              const apiResult = await requestApiDescription(frame, fallbackPhrase);
+              finalPhrase = apiResult.text;
+            } catch (err) {
+              apiFailures += 1;
+              finalPhrase = `API indisponível (${err.message}). Relato local: ${fallbackPhrase}`;
+            }
+          } else {
+            finalPhrase = camOk
+              ? `Câmera ativa — ${fallbackPhrase}`
+              : fallbackPhrase;
+          }
         }
-        if (alertTagEl) alertTagEl.textContent = "CONTEXTO";
-        if (alertMessageEl) alertMessageEl.textContent = phrase;
-        addLog("Relato", phrase);
-        speakAlert(phrase);
+
+        if (simulationSubtextEl) {
+          simulationSubtextEl.textContent = `${finalPhrase} (ciclo #${cycles})`;
+        }
+        if (alertTagEl) alertTagEl.textContent = isCameraMode ? "CÂMERA/API" : "CONTEXTO";
+        if (alertMessageEl) alertMessageEl.textContent = finalPhrase;
+        addLog(isCameraMode ? "Câmera/API" : "Relato", finalPhrase);
+        speakAlert(finalPhrase);
         updateMetricsUI();
       }
 
@@ -278,7 +428,7 @@
         }
       }
 
-      function startSession() {
+      async function startSession() {
         if (state === "stopped") {
           totalSeconds = (Number(durationSelect?.value) || 20) * 60;
           remainingSeconds = totalSeconds;
@@ -293,14 +443,24 @@
         updateButtonsAndBadge();
         updateMetricsUI();
 
-        const startMsg = "Sessão iniciada. Apoio ativo por voz.";
+        const isCameraMode = modeSelect?.value === "camera";
+        const startMsg = isCameraMode
+          ? "Sessão iniciada em modo câmera e API."
+          : "Sessão iniciada em modo simulação.";
+
         if (simulationSubtextEl) simulationSubtextEl.textContent = "Sessão em andamento...";
         if (alertTagEl) alertTagEl.textContent = "INÍCIO";
         if (alertMessageEl) alertMessageEl.textContent = startMsg;
         addLog("Sessão", startMsg);
 
+        if (isCameraMode) {
+          await startCameraIfNeeded();
+        } else {
+          stopCamera();
+        }
+
         if (cycles === 0) {
-          runSimulationCycle();
+          await runSimulationCycle();
         }
 
         clearInterval(tickTimer);
@@ -331,6 +491,7 @@
       function stopSession(completed = false) {
         state = "stopped";
         clearInterval(tickTimer);
+        stopCamera();
         cadenceAccumulator = 0;
         remainingSeconds = (Number(durationSelect?.value) || 20) * 60;
         updateButtonsAndBadge();
@@ -349,6 +510,22 @@
           totalSeconds = (Number(durationSelect.value) || 20) * 60;
           remainingSeconds = totalSeconds;
           updateMetricsUI();
+        }
+      });
+
+      modeSelect?.addEventListener("change", async () => {
+        const isCameraMode = modeSelect.value === "camera";
+        const titleEl = simulationViewportEl?.querySelector(".sim-title");
+        if (titleEl) {
+          titleEl.textContent = isCameraMode ? "Modo Câmera / API Selecionado" : "Modo Simulação Ativo";
+        }
+        addLog("Modo", isCameraMode ? "Selecionado Modo Câmera / API." : "Selecionado Modo Simulação.");
+        if (state === "running") {
+          if (isCameraMode) {
+            await startCameraIfNeeded();
+          } else {
+            stopCamera();
+          }
         }
       });
 
