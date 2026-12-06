@@ -146,7 +146,7 @@
         <div class="field-group">
           <label for="apiProviderSelect">Provedor de Visão (API)</label>
           <select id="apiProviderSelect">
-            <option value="gemini" selected>Google Gemini (gemini-2.5-flash)</option>
+            <option value="gemini" selected>Google Gemini (Auto: 2.0 / 1.5 Flash)</option>
             <option value="custom">Endpoint HTTP Personalizado (JSON)</option>
           </select>
         </div>
@@ -248,7 +248,6 @@
       let tickTimer = null;
       let cadenceAccumulator = 0;
 
-      // Carrega configurações salvas da API
       function loadApiConfig() {
         const savedProvider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
         const savedKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
@@ -436,40 +435,48 @@
         if (provider === "gemini") {
           if (!apiKey) return null;
           const base64Clean = frameDataUrl.split(",")[1];
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const modelsToTry = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash"];
+          let lastError = null;
 
-          const response = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    { text: promptText },
-                    {
-                      inline_data: {
-                        mime_type: "image/jpeg",
-                        data: base64Clean
+          for (const modelName of modelsToTry) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const response = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      { text: promptText },
+                      {
+                        inline_data: {
+                          mime_type: "image/jpeg",
+                          data: base64Clean
+                        }
                       }
-                    }
-                  ]
+                    ]
+                  }
+                ],
+                generationConfig: {
+                  temperature: 0.2,
+                  maxOutputTokens: detailed ? 220 : 80
                 }
-              ],
-              generationConfig: {
-                temperature: 0.2,
-                maxOutputTokens: detailed ? 220 : 80
-              }
-            })
-          });
+              })
+            });
 
-          if (!response.ok) {
-            throw new Error(`Gemini HTTP ${response.status}`);
+            if (response.ok) {
+              const data = await response.json();
+              const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+              if (text) return text;
+              lastError = new Error("Resposta vazia da API");
+            } else if (response.status === 404) {
+              lastError = new Error(`Gemini HTTP 404 (${modelName})`);
+            } else {
+              throw new Error(`Gemini HTTP ${response.status}`);
+            }
           }
 
-          const data = await response.json();
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          if (!text) throw new Error("Resposta vazia da API");
-          return text;
+          throw lastError || new Error("Gemini HTTP 404");
         }
 
         if (provider === "custom" && customUrl) {
