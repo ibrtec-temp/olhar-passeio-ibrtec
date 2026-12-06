@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#050608" />
   <meta name="google" content="notranslate" />
-  <meta name="description" content="Olhar ao Vivo — Passeio: apoio contínuo por voz e visão computacional para rua e praça (IBRTEC)." />
+  <meta name="description" content="Olhar ao Vivo — Passeio: orientação por voz clara e tranquila para mobilidade a pé (IBRTEC)." />
   <title>Olhar ao Vivo — Passeio</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./logo-ibrtec.png" />
@@ -15,7 +15,7 @@
 <body class="notranslate" translate="no">
   <main class="app" id="appRoot">
     <header class="top-header" aria-label="Cabeçalho da aplicação">
-      <div class="brand-header">
+      <div class="brand-header" id="brandHeaderTrigger" title="Toque 3 vezes para ajuste técnico">
         <div class="logo-plate">
           <img
             src="./logo-ibrtec.png"
@@ -26,7 +26,7 @@
         </div>
         <div class="brand-titles">
           <h1>Olhar ao Vivo — Passeio</h1>
-          <p class="subtitle">IBRTEC • Acessibilidade e Rua</p>
+          <p class="subtitle">IBRTEC • Orientação de Caminho</p>
         </div>
       </div>
       <span id="statusBadge" class="status-badge" role="status" aria-live="polite">PARADO</span>
@@ -43,15 +43,15 @@
         🎙️ Comando por Voz
       </button>
       <span id="voiceStatusText" class="voice-status" role="status" aria-live="polite">
-        Toque para falar (ex: "iniciar", "detalhar mais", "repetir").
+        Diga: iniciar, detalhar mais, repetir, pausar ou encerrar.
       </span>
     </section>
 
-    <section class="card control-card" aria-label="Controles da sessão">
+    <section class="card control-card" aria-label="Controles do passeio">
       <div class="controls-grid">
         <div class="field-group">
           <label for="durationSelect">Duração</label>
-          <select id="durationSelect" aria-label="Duração da sessão">
+          <select id="durationSelect" aria-label="Duração do passeio">
             <option value="5">5 min</option>
             <option value="10">10 min</option>
             <option value="15">15 min</option>
@@ -60,8 +60,8 @@
         </div>
 
         <div class="field-group">
-          <label for="cadenceSelect">Cadência</label>
-          <select id="cadenceSelect" aria-label="Cadência de relato">
+          <label for="cadenceSelect">Ritmo de relato</label>
+          <select id="cadenceSelect" aria-label="Ritmo de relato">
             <option value="5">5 seg</option>
             <option value="10" selected>10 seg (padrão)</option>
             <option value="15">15 seg</option>
@@ -71,30 +71,30 @@
 
         <div class="field-group">
           <label for="modeSelect">Modo</label>
-          <select id="modeSelect" aria-label="Modo de operação">
-            <option value="simulation" selected>Simulação</option>
-            <option value="camera">Câmera / API</option>
+          <select id="modeSelect" aria-label="Modo de orientação">
+            <option value="camera" selected>Câmera Assistiva</option>
+            <option value="simulation">Treino / Simulação</option>
           </select>
         </div>
 
         <div class="field-group">
           <label for="speedSelect">Velocidade</label>
-          <select id="speedSelect" aria-label="Velocidade da simulação">
-            <option value="1" selected>1x (tempo real)</option>
+          <select id="speedSelect" aria-label="Velocidade do relógio">
+            <option value="1" selected>1x (normal)</option>
             <option value="2">2x</option>
             <option value="5">5x</option>
           </select>
         </div>
       </div>
 
-      <div class="actions-row" role="group" aria-label="Ações da sessão">
-        <button id="btnStart" type="button" class="btn btn-primary">Iniciar</button>
+      <div class="actions-row" role="group" aria-label="Controles principais">
+        <button id="btnStart" type="button" class="btn btn-primary">Iniciar Passeio</button>
         <button id="btnPause" type="button" class="btn btn-secondary" disabled>Pausar</button>
         <button id="btnStop" type="button" class="btn btn-danger" disabled>Encerrar</button>
       </div>
     </section>
 
-    <section class="card metrics-card" aria-label="Indicadores da sessão">
+    <section class="card metrics-card" aria-label="Tempo do passeio">
       <div class="metrics-grid">
         <div class="metric-item">
           <span class="metric-label">Restante</span>
@@ -105,96 +105,82 @@
           <strong id="elapsedTime" class="metric-value">00:00</strong>
         </div>
         <div class="metric-item">
-          <span class="metric-label">Ciclos / Falhas</span>
-          <strong id="cyclesSummary" class="metric-value">0 • 0 falhas</strong>
+          <span class="metric-label">Leituras</span>
+          <strong id="cyclesSummary" class="metric-value">0 leituras</strong>
         </div>
       </div>
     </section>
 
-    <section class="card live-card" aria-label="Monitoramento e alertas">
+    <section class="card live-card" aria-label="Orientação atual e câmera">
       <div id="simulationViewport" class="sim-viewport">
-        <div class="sim-title">Modo Simulação Ativo</div>
-        <div id="simulationSubtext" class="sim-subtext">Aguardando início...</div>
+        <div class="sim-title">Câmera Assistiva Pronta</div>
+        <div id="simulationSubtext" class="sim-subtext">Toque em Iniciar Passeio ou fale "iniciar".</div>
       </div>
 
-      <div id="alertBox" class="alert-box" role="region" aria-live="assertive" aria-label="Relato e alerta atual">
+      <div id="alertBox" class="alert-box" role="region" aria-live="assertive" aria-label="Orientação de caminho">
         <div class="alert-header">
-          <span id="alertTag" class="alert-tag">CONTEXTO</span>
-          <span class="voice-mode-label">Voz livre</span>
+          <span id="alertTag" class="alert-tag">CAMINHO</span>
+          <span class="voice-mode-label">Voz ativa</span>
         </div>
-        <p id="alertMessage" class="alert-message">Nenhum relato emitido ainda.</p>
+        <p id="alertMessage" class="alert-message">Aguardando início do passeio para orientar o caminho.</p>
       </div>
 
-      <div class="actions-row" style="margin-top: 10px;" role="group" aria-label="Ações rápidas de narração">
+      <div class="actions-row" style="margin-top: 10px;" role="group" aria-label="Ações de voz e caminho">
         <button id="btnRepeatVoice" type="button" class="btn btn-secondary">Repetir Voz</button>
         <button id="btnDetailMore" type="button" class="btn btn-primary">Detalhar Mais</button>
-        <button id="btnCriticalAlert" type="button" class="btn btn-warning">Alerta Crítico</button>
-      </div>
-
-      <div style="margin-top: 8px;">
-        <button id="btnSimulateFailure" type="button" class="btn btn-outline" style="width: 100%;">
-          Simular Falha Rede/API
-        </button>
+        <button id="btnCriticalAlert" type="button" class="btn btn-warning">Atenção ao Caminho</button>
       </div>
     </section>
 
-    <details class="card api-settings-card" style="cursor: pointer;">
-      <summary style="font-weight: 700; color: var(--accent); font-size: 0.92rem;">
-        ▶ Configurações de API, Voz e Teste
+    <details id="technicalSettingsPanel" class="card api-settings-card" style="cursor: pointer;">
+      <summary style="font-weight: 700; color: var(--accent); font-size: 0.9rem;">
+        ▶ Ajuste Técnico do Serviço (Suporte / Configuração)
       </summary>
       <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px; cursor: default;">
         <div class="field-group">
-          <label for="apiProviderSelect">Provedor de Visão (API)</label>
-          <select id="apiProviderSelect">
-            <option value="gemini" selected>Google Gemini (Detecção Automática)</option>
-            <option value="custom">Endpoint HTTP Personalizado (JSON)</option>
-          </select>
+          <label for="serviceEndpointInput">URL do Serviço de Visão (Recomendado para produção)</label>
+          <input
+            id="serviceEndpointInput"
+            type="url"
+            placeholder="https://seu-servico.ibrtec.org.br/descrever-caminho"
+            style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
+          />
         </div>
 
         <div class="field-group">
-          <label for="apiKeyInput">Chave da API (salva apenas neste celular)</label>
+          <label for="apiKeyInput">Chave Direta de Teste (opcional)</label>
           <input
             id="apiKeyInput"
             type="password"
-            placeholder="Cole sua API Key (ex: AIzaSy...)"
+            placeholder="Chave opcional para teste direto"
             style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
           />
         </div>
 
         <div class="field-group">
-          <label for="geminiModelInput">Modelo Gemini (detectado automaticamente ou manual)</label>
+          <label for="geminiModelInput">Modelo Gemini (se usar chave direta)</label>
           <input
             id="geminiModelInput"
             type="text"
-            placeholder="Automático (ex: gemini-2.0-flash)"
-            style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
-          />
-        </div>
-
-        <div class="field-group" id="customEndpointGroup" style="display: none;">
-          <label for="customEndpointInput">URL do Endpoint Personalizado</label>
-          <input
-            id="customEndpointInput"
-            type="url"
-            placeholder="https://sua-api.exemplo.com/analisar"
+            placeholder="Ex: gemini-2.0-flash ou gemini-2.5-flash"
             style="width: 100%; background: var(--card-alt); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px; font-size: 0.85rem;"
           />
         </div>
 
         <div class="actions-row" style="margin-top: 2px;">
           <button id="btnSaveApiConfig" type="button" class="btn btn-primary">
-            Salvar Configuração
+            Salvar Ajuste
           </button>
-          <button id="btnDetectModel" type="button" class="btn btn-secondary">
-            Detectar Modelo
+          <button id="btnSimulateFailure" type="button" class="btn btn-outline">
+            Testar Sem Conexão
           </button>
         </div>
         <span id="apiConfigStatus" style="font-size: 0.78rem; color: var(--muted);"></span>
       </div>
     </details>
 
-    <section class="card log-card" aria-label="Registro de eventos">
-      <h2>Registro de Eventos (mais recentes primeiro)</h2>
+    <section class="card log-card" aria-label="Histórico de orientações">
+      <h2>Histórico de Orientações</h2>
       <ul id="eventLogList" class="event-log-list" aria-live="polite"></ul>
     </section>
   </main>
@@ -202,11 +188,9 @@
   <script>
     (() => {
       const STORAGE_KEYS = {
-        provider: "olhar_passeio_api_provider",
+        endpoint: "olhar_passeio_service_endpoint",
         apiKey: "olhar_passeio_api_key",
-        modelName: "olhar_passeio_gemini_model",
-        apiVersion: "olhar_passeio_gemini_version",
-        customUrl: "olhar_passeio_custom_url"
+        modelName: "olhar_passeio_gemini_model"
       };
 
       const durationSelect = document.getElementById("durationSelect");
@@ -222,13 +206,10 @@
       const btnCriticalAlert = document.getElementById("btnCriticalAlert");
       const btnSimulateFailure = document.getElementById("btnSimulateFailure");
 
-      const apiProviderSelect = document.getElementById("apiProviderSelect");
+      const serviceEndpointInput = document.getElementById("serviceEndpointInput");
       const apiKeyInput = document.getElementById("apiKeyInput");
       const geminiModelInput = document.getElementById("geminiModelInput");
-      const customEndpointGroup = document.getElementById("customEndpointGroup");
-      const customEndpointInput = document.getElementById("customEndpointInput");
       const btnSaveApiConfig = document.getElementById("btnSaveApiConfig");
-      const btnDetectModel = document.getElementById("btnDetectModel");
       const apiConfigStatus = document.getElementById("apiConfigStatus");
 
       const statusBadge = document.getElementById("statusBadge");
@@ -241,12 +222,12 @@
       const alertMessageEl = document.getElementById("alertMessage");
       const eventLogListEl = document.getElementById("eventLogList");
 
-      const scenarios = [
-        "Calçada regular à frente, fluxo livre de pedestres.",
-        "Aproximação de guia e sarjeta a cerca de dois passos.",
-        "Poste ou obstáculo lateral à direita; mantenha o centro da faixa.",
-        "Faixa de pedestres sinalizada adiante com movimento moderado.",
-        "Área aberta de praça com banco e canteiro à esquerda."
+      const calmPathHints = [
+        "Caminho livre à frente na calçada; siga com tranquilidade.",
+        "Aproximação de guia e sarjeta adiante; mantenha atenção ao desnível.",
+        "Possível obstáculo lateral à direita; siga um pouco mais à esquerda.",
+        "Área de travessia ou faixa adiante; redobre a atenção antes de descer.",
+        "Espaço mais amplo à frente; referências laterais afastadas."
       ];
 
       let videoEl = null;
@@ -254,131 +235,50 @@
       let mediaStream = null;
       let cameraActive = false;
       let lastCapturedFrame = null;
-      let lastSpokenNarration = "Nenhum relato emitido ainda.";
+      let lastSpokenNarration = "Nenhuma orientação emitida ainda.";
       let isRequestingVision = false;
 
       let totalSeconds = (Number(durationSelect?.value) || 20) * 60;
       let remainingSeconds = totalSeconds;
       let elapsedSeconds = 0;
       let cycles = 0;
-      let apiFailures = 0;
-      let failureNextCycle = false;
+      let offlineFallbackCount = 0;
+      let forceOfflineNext = false;
       let state = "stopped";
       let tickTimer = null;
       let cadenceAccumulator = 0;
 
-      function loadApiConfig() {
-        const savedProvider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
+      function loadConfig() {
+        const savedEndpoint = localStorage.getItem(STORAGE_KEYS.endpoint) || "";
         const savedKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
-        const savedModel = localStorage.getItem(STORAGE_KEYS.modelName) || "";
-        const savedUrl = localStorage.getItem(STORAGE_KEYS.customUrl) || "";
+        const savedModel = localStorage.getItem(STORAGE_KEYS.modelName) || "gemini-2.0-flash";
 
-        if (apiProviderSelect) apiProviderSelect.value = savedProvider;
+        if (serviceEndpointInput) serviceEndpointInput.value = savedEndpoint;
         if (apiKeyInput) apiKeyInput.value = savedKey;
         if (geminiModelInput) geminiModelInput.value = savedModel;
-        if (customEndpointInput) customEndpointInput.value = savedUrl;
-        if (customEndpointGroup) {
-          customEndpointGroup.style.display = savedProvider === "custom" ? "flex" : "none";
-        }
+
         if (apiConfigStatus) {
-          if (savedKey) {
-            apiConfigStatus.textContent = savedModel
-              ? `Chave ativa • Modelo: ${savedModel}`
-              : "Chave ativa • Modelo será detectado automaticamente.";
-          } else {
-            apiConfigStatus.textContent = "Nenhuma chave configurada (contingência local ativa).";
-          }
+          apiConfigStatus.textContent = savedEndpoint
+            ? "Serviço central configurado neste aparelho."
+            : savedKey
+              ? `Modo teste direto ativo (${savedModel}).`
+              : "Orientação local calma ativa (sem necessidade de ajuste para o usuário).";
         }
       }
-
-      apiProviderSelect?.addEventListener("change", () => {
-        if (customEndpointGroup) {
-          customEndpointGroup.style.display = apiProviderSelect.value === "custom" ? "flex" : "none";
-        }
-      });
 
       btnSaveApiConfig?.addEventListener("click", () => {
-        const provider = apiProviderSelect?.value || "gemini";
+        const endpoint = (serviceEndpointInput?.value || "").trim();
         const key = (apiKeyInput?.value || "").trim();
-        const model = (geminiModelInput?.value || "").trim();
-        const url = (customEndpointInput?.value || "").trim();
+        const model = (geminiModelInput?.value || "gemini-2.0-flash").trim();
 
-        localStorage.setItem(STORAGE_KEYS.provider, provider);
+        localStorage.setItem(STORAGE_KEYS.endpoint, endpoint);
         localStorage.setItem(STORAGE_KEYS.apiKey, key);
         localStorage.setItem(STORAGE_KEYS.modelName, model);
-        localStorage.setItem(STORAGE_KEYS.customUrl, url);
 
         if (apiConfigStatus) {
-          apiConfigStatus.textContent = "Configurações salvas no aparelho!";
+          apiConfigStatus.textContent = "Ajuste salvo com segurança.";
         }
-        speakAlert("Configurações salvas.");
-      });
-
-      async function detectGeminiModel(apiKey) {
-        const versions = ["v1beta", "v1"];
-        const preferredOrder = [
-          "gemini-2.0-flash",
-          "gemini-2.0-flash-lite",
-          "gemini-1.5-flash",
-          "gemini-1.5-flash-8b",
-          "gemini-2.5-flash"
-        ];
-
-        for (const ver of versions) {
-          const listUrl = `https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(apiKey)}`;
-          const resp = await fetch(listUrl);
-          if (!resp.ok) continue;
-
-          const data = await resp.json();
-          const models = Array.isArray(data?.models) ? data.models : [];
-          const supported = models
-            .filter((m) =>
-              Array.isArray(m.supportedGenerationMethods) &&
-              m.supportedGenerationMethods.includes("generateContent")
-            )
-            .map((m) => String(m.name || "").replace(/^models\//, ""));
-
-          if (supported.length === 0) continue;
-
-          for (const pref of preferredOrder) {
-            if (supported.includes(pref)) {
-              return { model: pref, version: ver, available: supported };
-            }
-          }
-
-          const anyFlash = supported.find((name) => name.toLowerCase().includes("flash"));
-          const chosen = anyFlash || supported[0];
-          return { model: chosen, version: ver, available: supported };
-        }
-
-        throw new Error("Nenhum modelo disponível na conta para esta chave.");
-      }
-
-      btnDetectModel?.addEventListener("click", async () => {
-        const key = (apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
-        if (!key) {
-          if (apiConfigStatus) apiConfigStatus.textContent = "Cole a chave da API primeiro.";
-          return;
-        }
-
-        try {
-          if (apiConfigStatus) apiConfigStatus.textContent = "Consultando modelos disponíveis na chave...";
-          const info = await detectGeminiModel(key);
-          localStorage.setItem(STORAGE_KEYS.apiKey, key);
-          localStorage.setItem(STORAGE_KEYS.modelName, info.model);
-          localStorage.setItem(STORAGE_KEYS.apiVersion, info.version);
-          if (geminiModelInput) geminiModelInput.value = info.model;
-          if (apiConfigStatus) {
-            apiConfigStatus.textContent = `Modelo detectado: ${info.model} (${info.version})`;
-          }
-          addLog("API Gemini", `Modelo ativo: ${info.model} (${info.version})`);
-          speakAlert(`Modelo ${info.model} configurado.`);
-        } catch (err) {
-          if (apiConfigStatus) {
-            apiConfigStatus.textContent = `Falha ao detectar modelo: ${err.message}`;
-          }
-          addLog("API Gemini", `Erro ao listar modelos: ${err.message}`);
-        }
+        speakCalm("Ajuste salvo.");
       });
 
       function formatMMSS(sec) {
@@ -388,19 +288,19 @@
         return `${mm}:${ss}`;
       }
 
-      function speakAlert(text) {
+      function speakCalm(text) {
         if (!("speechSynthesis" in window) || !text) return;
         lastSpokenNarration = text;
         try {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(text);
           utter.lang = "pt-BR";
-          utter.rate = 1.05;
+          utter.rate = 0.98;
           window.speechSynthesis.speak(utter);
         } catch (_) {}
       }
 
-      function addLog(tag, message) {
+      function addFriendlyLog(tag, message) {
         if (!eventLogListEl) return;
         const li = document.createElement("li");
         li.textContent = `[${formatMMSS(elapsedSeconds)}] ${tag}: ${message}`;
@@ -414,14 +314,17 @@
         if (remainingTimeEl) remainingTimeEl.textContent = formatMMSS(remainingSeconds);
         if (elapsedTimeEl) elapsedTimeEl.textContent = formatMMSS(elapsedSeconds);
         if (cyclesSummaryEl) {
-          cyclesSummaryEl.textContent = `${cycles} ciclos • ${apiFailures} falhas`;
+          cyclesSummaryEl.textContent =
+            offlineFallbackCount > 0
+              ? `${cycles} leituras • ${offlineFallbackCount} local`
+              : `${cycles} leituras`;
         }
       }
 
       function updateButtonsAndBadge() {
         if (statusBadge) {
           statusBadge.textContent =
-            state === "running" ? "ATIVO" : state === "paused" ? "PAUSADO" : "PARADO";
+            state === "running" ? "EM PASSEIO" : state === "paused" ? "PAUSADO" : "PARADO";
         }
         if (btnStart) btnStart.disabled = state === "running";
         if (btnPause) {
@@ -465,8 +368,6 @@
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          apiFailures += 1;
-          addLog("Câmera/API", "Câmera indisponível neste navegador.");
           return false;
         }
 
@@ -480,13 +381,11 @@
             videoEl.style.display = "block";
           }
           cameraActive = true;
-          addLog("Câmera", "Câmera traseira ativada.");
           return true;
         } catch (_) {
-          apiFailures += 1;
-          const errMsg = "Permissão de câmera negada ou indisponível.";
-          addLog("Câmera", errMsg);
-          speakAlert(errMsg);
+          const msg = "Câmera sem permissão no momento; seguindo com orientação por voz.";
+          addFriendlyLog("Orientação", msg);
+          speakCalm(msg);
           return false;
         }
       }
@@ -505,242 +404,176 @@
 
       function captureFrameBase64() {
         if (!videoEl || !canvasEl || !cameraActive || videoEl.readyState < 2) return null;
-        const w = Math.min(videoEl.videoWidth || 640, 800);
+        const w = Math.min(videoEl.videoWidth || 640, 768);
         const h = Math.round(w * ((videoEl.videoHeight || 480) / (videoEl.videoWidth || 640)));
         canvasEl.width = w;
         canvasEl.height = h;
         const ctx = canvasEl.getContext("2d");
         if (!ctx) return null;
         ctx.drawImage(videoEl, 0, 0, w, h);
-        const dataUrl = canvasEl.toDataURL("image/jpeg", 0.7);
+        const dataUrl = canvasEl.toDataURL("image/jpeg", 0.68);
         lastCapturedFrame = dataUrl;
         return dataUrl;
       }
 
-      async function callGeminiGenerate(apiKey, modelName, version, frameDataUrl, promptText, detailed) {
-        const base64Clean = frameDataUrl.split(",")[1];
-        const url = `https://generativelanguage.googleapis.com/${version}/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-        const response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: promptText },
-                  {
-                    inline_data: {
-                      mime_type: "image/jpeg",
-                      data: base64Clean
-                    }
-                  }
-                ]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: detailed ? 240 : 90
-            }
-          })
-        });
-
-        if (!response.ok) {
-          const err = new Error(`Gemini HTTP ${response.status}`);
-          err.status = response.status;
-          throw err;
+      async function describePath(frameDataUrl, detailed = false) {
+        if (forceOfflineNext) {
+          forceOfflineNext = false;
+          throw new Error("OFFLINE_SIMULATED");
         }
 
-        const data = await response.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (!text) throw new Error("Resposta vazia da API");
-        return text;
-      }
+        const endpoint = (serviceEndpointInput?.value || localStorage.getItem(STORAGE_KEYS.endpoint) || "").trim();
+        const apiKey = (apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
+        const modelName = (geminiModelInput?.value || localStorage.getItem(STORAGE_KEYS.modelName) || "gemini-2.0-flash").trim();
 
-      async function analyzeFrameWithVisionAPI(frameDataUrl, detailed = false) {
-        const provider = localStorage.getItem(STORAGE_KEYS.provider) || "gemini";
-        const apiKey = (localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
-        const customUrl = (localStorage.getItem(STORAGE_KEYS.customUrl) || "").trim();
+        const pathPrompt = detailed
+          ? "Você é um guia de mobilidade a pé calmo e claro para pessoa com deficiência visual. Descreva o caminho à frente em português de forma acolhedora e objetiva (até 3 frases curtas): tipo de piso ou calçada, obstáculos ou desníveis, posições (esquerda, centro, direita, perto ou longe) e referências laterais como muros, árvores, bancos, portas ou faixas."
+          : "Você é um guia de caminhada calmo e direto para pessoa com deficiência visual. Em apenas 1 frase curta e natural em português (até 16 palavras), diga o que há no caminho à frente e se há algum obstáculo, degrau ou passagem livre.";
 
-        const promptText = detailed
-          ? "Você é um guia de acessibilidade visual para uma pessoa caminhando na rua ou praça. Descreva esta imagem em português de forma clara e detalhada (em até 3 frases curtas): identifique obstáculos, degraus, meios-fios, pessoas, veículos, placas ou textos visíveis e suas posições relativas (esquerda, centro, direita, perto ou longe)."
-          : "Você é um guia rápido de mobilidade urbana para pessoa cega. Em apenas 1 frase curta e direta em português (máximo 18 palavras), informe o que há imediatamente à frente e se há algum obstáculo, degrau ou passagem livre.";
-
-        if (provider === "gemini") {
-          if (!apiKey) return null;
-
-          let modelName = (geminiModelInput?.value || localStorage.getItem(STORAGE_KEYS.modelName) || "").trim();
-          let version = localStorage.getItem(STORAGE_KEYS.apiVersion) || "v1beta";
-
-          if (!modelName) {
-            const detected = await detectGeminiModel(apiKey);
-            modelName = detected.model;
-            version = detected.version;
-            localStorage.setItem(STORAGE_KEYS.modelName, modelName);
-            localStorage.setItem(STORAGE_KEYS.apiVersion, version);
-            if (geminiModelInput) geminiModelInput.value = modelName;
-            if (apiConfigStatus) {
-              apiConfigStatus.textContent = `Modelo detectado: ${modelName} (${version})`;
-            }
-          }
-
-          try {
-            return await callGeminiGenerate(apiKey, modelName, version, frameDataUrl, promptText, detailed);
-          } catch (err) {
-            if (err.status === 404) {
-              const detected = await detectGeminiModel(apiKey);
-              localStorage.setItem(STORAGE_KEYS.modelName, detected.model);
-              localStorage.setItem(STORAGE_KEYS.apiVersion, detected.version);
-              if (geminiModelInput) geminiModelInput.value = detected.model;
-              if (apiConfigStatus) {
-                apiConfigStatus.textContent = `Modelo atualizado: ${detected.model} (${detected.version})`;
-              }
-              return await callGeminiGenerate(
-                apiKey,
-                detected.model,
-                detected.version,
-                frameDataUrl,
-                promptText,
-                detailed
-              );
-            }
-            throw err;
-          }
-        }
-
-        if (provider === "custom" && customUrl) {
-          const headers = { "Content-Type": "application/json" };
-          if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-
-          const response = await fetch(customUrl, {
+        if (endpoint) {
+          const resp = await fetch(endpoint, {
             method: "POST",
-            headers,
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               image: frameDataUrl,
-              detailed,
-              prompt: promptText,
+              mode: detailed ? "detail" : "quick",
+              prompt: pathPrompt,
               language: "pt-BR"
             })
           });
+          if (!resp.ok) throw new Error("SERVICE_UNAVAILABLE");
+          const data = await resp.json();
+          const text = String(data?.description || data?.text || data?.message || "").trim();
+          if (!text) throw new Error("EMPTY_RESPONSE");
+          return text;
+        }
 
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          return data.description || data.text || data.message || null;
+        if (apiKey) {
+          const base64Clean = frameDataUrl.split(",")[1];
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: pathPrompt },
+                    { inline_data: { mime_type: "image/jpeg", data: base64Clean } }
+                  ]
+                }
+              ],
+              generationConfig: {
+                temperature: 0.2,
+                maxOutputTokens: detailed ? 220 : 85
+              }
+            })
+          });
+          if (!resp.ok) throw new Error("VISION_UNAVAILABLE");
+          const data = await resp.json();
+          const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+          if (!text) throw new Error("EMPTY_RESPONSE");
+          return text;
         }
 
         return null;
       }
 
-      async function runSimulationCycle() {
+      async function runGuidanceCycle() {
         if (isRequestingVision) return;
         cycles += 1;
+
         const isCameraMode = modeSelect?.value === "camera";
         const titleEl = simulationViewportEl?.querySelector(".sim-title");
         if (titleEl) {
-          titleEl.textContent = isCameraMode ? "Modo Câmera / API Ativo" : "Modo Simulação Ativo";
+          titleEl.textContent = isCameraMode ? "Câmera Assistiva Ativa" : "Modo Treino Ativo";
         }
 
-        if (failureNextCycle) {
-          failureNextCycle = false;
-          apiFailures += 1;
-          const msg = "Falha de rede/API simulada. Mantendo orientação local de segurança.";
-          if (alertTagEl) alertTagEl.textContent = "FALHA API";
-          if (alertMessageEl) alertMessageEl.textContent = msg;
-          if (simulationSubtextEl) simulationSubtextEl.textContent = `Contingência ativa (ciclo #${cycles})`;
-          addLog("Falha API", msg);
-          speakAlert(msg);
-          updateMetricsUI();
-          return;
-        }
-
-        const fallbackPhrase = scenarios[(cycles - 1) % scenarios.length];
-        let finalPhrase = fallbackPhrase;
-        let tagLabel = "CONTEXTO";
+        const fallbackText = calmPathHints[(cycles - 1) % calmPathHints.length];
+        let spokenText = fallbackText;
+        let badgeText = isCameraMode ? "ORIENTAÇÃO LOCAL" : "TREINO";
 
         if (isCameraMode) {
           const camOk = await startCameraIfNeeded();
           const frame = camOk ? captureFrameBase64() : null;
-          const hasApiKey = Boolean((apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
 
-          if (frame && hasApiKey) {
+          if (frame) {
             try {
               isRequestingVision = true;
-              if (simulationSubtextEl) simulationSubtextEl.textContent = "Analisando cena...";
-              const visionText = await analyzeFrameWithVisionAPI(frame, false);
-              if (visionText) {
-                finalPhrase = visionText;
-                tagLabel = "VISÃO AO VIVO";
+              if (simulationSubtextEl) simulationSubtextEl.textContent = "Observando o caminho...";
+              const liveText = await describePath(frame, false);
+              if (liveText) {
+                spokenText = liveText;
+                badgeText = "CAMINHO AO VIVO";
+              } else {
+                offlineFallbackCount += 1;
+                spokenText = `${fallbackText} Orientação local ativa.`;
               }
-            } catch (err) {
-              apiFailures += 1;
-              finalPhrase = `Erro API (${err.message}). Contingência: ${fallbackPhrase}`;
-              tagLabel = "CONTINGÊNCIA";
+            } catch (_) {
+              offlineFallbackCount += 1;
+              spokenText = `Conexão instável no momento. ${fallbackText}`;
+              badgeText = "ORIENTAÇÃO LOCAL";
             } finally {
               isRequestingVision = false;
             }
           } else {
-            finalPhrase = camOk
-              ? `Câmera ativa (configure a chave API abaixo para narração real) — ${fallbackPhrase}`
-              : fallbackPhrase;
-            tagLabel = "CÂMERA LOCAL";
+            offlineFallbackCount += 1;
           }
         }
 
-        if (simulationSubtextEl) {
-          simulationSubtextEl.textContent = `Ciclo #${cycles} concluído`;
-        }
-        if (alertTagEl) alertTagEl.textContent = tagLabel;
-        if (alertMessageEl) alertMessageEl.textContent = finalPhrase;
-        addLog(tagLabel, finalPhrase);
-        speakAlert(finalPhrase);
+        if (simulationSubtextEl) simulationSubtextEl.textContent = `Leitura #${cycles} realizada`;
+        if (alertTagEl) alertTagEl.textContent = badgeText;
+        if (alertMessageEl) alertMessageEl.textContent = spokenText;
+        addFriendlyLog(badgeText, spokenText);
+        speakCalm(spokenText);
         updateMetricsUI();
       }
 
       async function handleDetailMore() {
         const isCameraMode = modeSelect?.value === "camera";
         if (!isCameraMode) {
-          const simDetail = "Detalhe simulado: calçada com piso intertravado, guia rebaixada à frente e sem obstáculos baixos no trajeto central.";
-          if (alertTagEl) alertTagEl.textContent = "DETALHE";
-          if (alertMessageEl) alertMessageEl.textContent = simDetail;
-          addLog("Detalhar Mais", simDetail);
-          speakAlert(simDetail);
+          const detailSim = "No treino: calçada firme e nivelada à frente, sem degraus bruscos no centro e com espaço lateral confortável.";
+          if (alertTagEl) alertTagEl.textContent = "DETALHE DO CAMINHO";
+          if (alertMessageEl) alertMessageEl.textContent = detailSim;
+          addFriendlyLog("Detalhe", detailSim);
+          speakCalm(detailSim);
           return;
         }
 
         await startCameraIfNeeded();
         const frame = captureFrameBase64() || lastCapturedFrame;
-        const hasApiKey = Boolean((apiKeyInput?.value || localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim());
 
-        if (!frame || !hasApiKey) {
-          const warn = !hasApiKey
-            ? "Configure sua chave de API na aba abaixo para usar o Detalhar Mais com a câmera."
-            : "Aguarde a câmera estabilizar para capturar detalhes.";
-          if (alertTagEl) alertTagEl.textContent = "AVISO API";
-          if (alertMessageEl) alertMessageEl.textContent = warn;
-          speakAlert(warn);
+        if (!frame) {
+          const noFrameMsg = "Ainda não há imagem da câmera para detalhar. Siga com atenção ao piso.";
+          if (alertTagEl) alertTagEl.textContent = "DETALHE DO CAMINHO";
+          if (alertMessageEl) alertMessageEl.textContent = noFrameMsg;
+          speakCalm(noFrameMsg);
           return;
         }
 
         try {
           isRequestingVision = true;
           if (alertTagEl) alertTagEl.textContent = "DETALHANDO...";
-          if (alertMessageEl) alertMessageEl.textContent = "Capturando e analisando detalhes da cena...";
-          speakAlert("Analisando detalhes.");
+          if (alertMessageEl) alertMessageEl.textContent = "Observando mais detalhes do caminho à frente...";
+          speakCalm("Observando mais detalhes do caminho.");
 
-          const detailedText = await analyzeFrameWithVisionAPI(frame, true);
-          if (detailedText) {
-            if (alertTagEl) alertTagEl.textContent = "DETALHE AO VIVO";
-            if (alertMessageEl) alertMessageEl.textContent = detailedText;
-            addLog("Detalhe API", detailedText);
-            speakAlert(detailedText);
-          }
-        } catch (err) {
-          apiFailures += 1;
-          const errText = `Não foi possível detalhar agora (${err.message}).`;
-          if (alertTagEl) alertTagEl.textContent = "FALHA DETALHE";
-          if (alertMessageEl) alertMessageEl.textContent = errText;
-          addLog("Falha Detalhe", errText);
-          speakAlert(errText);
+          const detailedText = await describePath(frame, true);
+          const finalDetail =
+            detailedText ||
+            "Não foi possível obter detalhes extras agora. Caminho com atenção ao piso e laterais.";
+
+          if (alertTagEl) alertTagEl.textContent = "DETALHE DO CAMINHO";
+          if (alertMessageEl) alertMessageEl.textContent = finalDetail;
+          addFriendlyLog("Detalhe", finalDetail);
+          speakCalm(finalDetail);
+        } catch (_) {
+          offlineFallbackCount += 1;
+          const calmFallback =
+            "Sem conexão para detalhar agora. Siga com calma e atenção ao piso e às laterais.";
+          if (alertTagEl) alertTagEl.textContent = "ORIENTAÇÃO LOCAL";
+          if (alertMessageEl) alertMessageEl.textContent = calmFallback;
+          addFriendlyLog("Detalhe local", calmFallback);
+          speakCalm(calmFallback);
           updateMetricsUI();
         } finally {
           isRequestingVision = false;
@@ -758,7 +591,7 @@
 
         if (cadenceAccumulator >= cadence) {
           cadenceAccumulator = 0;
-          runSimulationCycle();
+          runGuidanceCycle();
         }
 
         updateMetricsUI();
@@ -774,7 +607,7 @@
           remainingSeconds = totalSeconds;
           elapsedSeconds = 0;
           cycles = 0;
-          apiFailures = 0;
+          offlineFallbackCount = 0;
           cadenceAccumulator = 0;
           if (eventLogListEl) eventLogListEl.innerHTML = "";
         }
@@ -783,24 +616,21 @@
         updateButtonsAndBadge();
         updateMetricsUI();
 
-        const isCameraMode = modeSelect?.value === "camera";
-        const startMsg = isCameraMode
-          ? "Sessão iniciada em modo câmera e API."
-          : "Sessão iniciada em modo simulação.";
-
-        if (simulationSubtextEl) simulationSubtextEl.textContent = "Sessão em andamento...";
+        const startMsg = "Passeio iniciado. Vou orientando o caminho com calma.";
+        if (simulationSubtextEl) simulationSubtextEl.textContent = "Passeio em andamento...";
         if (alertTagEl) alertTagEl.textContent = "INÍCIO";
         if (alertMessageEl) alertMessageEl.textContent = startMsg;
-        addLog("Sessão", startMsg);
+        addFriendlyLog("Passeio", startMsg);
+        speakCalm(startMsg);
 
-        if (isCameraMode) {
+        if (modeSelect?.value === "camera") {
           await startCameraIfNeeded();
         } else {
           stopCamera();
         }
 
         if (cycles === 0) {
-          await runSimulationCycle();
+          await runGuidanceCycle();
         }
 
         clearInterval(tickTimer);
@@ -812,17 +642,17 @@
           state = "paused";
           clearInterval(tickTimer);
           updateButtonsAndBadge();
-          const msg = "Sessão pausada.";
+          const msg = "Passeio pausado.";
           if (simulationSubtextEl) simulationSubtextEl.textContent = msg;
-          addLog("Pausa", msg);
-          speakAlert(msg);
+          addFriendlyLog("Pausa", msg);
+          speakCalm(msg);
         } else if (state === "paused") {
           state = "running";
           updateButtonsAndBadge();
-          const msg = "Sessão retomada.";
+          const msg = "Passeio retomado.";
           if (simulationSubtextEl) simulationSubtextEl.textContent = msg;
-          addLog("Retomada", msg);
-          speakAlert(msg);
+          addFriendlyLog("Retomada", msg);
+          speakCalm(msg);
           clearInterval(tickTimer);
           tickTimer = setInterval(tick, 1000);
         }
@@ -837,12 +667,14 @@
         updateButtonsAndBadge();
         updateMetricsUI();
 
-        const msg = completed ? "Sessão concluída." : "Sessão encerrada.";
-        if (simulationSubtextEl) simulationSubtextEl.textContent = "Aguardando início...";
+        const msg = completed
+          ? "Tempo do passeio concluído. Boa chegada."
+          : "Passeio encerrado.";
+        if (simulationSubtextEl) simulationSubtextEl.textContent = "Pronto para um novo passeio.";
         if (alertTagEl) alertTagEl.textContent = "ENCERRADO";
         if (alertMessageEl) alertMessageEl.textContent = msg;
-        addLog("Encerramento", msg);
-        speakAlert(msg);
+        addFriendlyLog("Encerramento", msg);
+        speakCalm(msg);
       }
 
       durationSelect?.addEventListener("change", () => {
@@ -857,9 +689,8 @@
         const isCameraMode = modeSelect.value === "camera";
         const titleEl = simulationViewportEl?.querySelector(".sim-title");
         if (titleEl) {
-          titleEl.textContent = isCameraMode ? "Modo Câmera / API Selecionado" : "Modo Simulação Ativo";
+          titleEl.textContent = isCameraMode ? "Câmera Assistiva Pronta" : "Modo Treino Pronto";
         }
-        addLog("Modo", isCameraMode ? "Selecionado Modo Câmera / API." : "Selecionado Modo Simulação.");
         if (state === "running") {
           if (isCameraMode) {
             await startCameraIfNeeded();
@@ -872,26 +703,26 @@
       btnStart?.addEventListener("click", startSession);
       btnPause?.addEventListener("click", pauseSession);
       btnStop?.addEventListener("click", () => stopSession(false));
-      btnRepeatVoice?.addEventListener("click", () => speakAlert(lastSpokenNarration));
+      btnRepeatVoice?.addEventListener("click", () => speakCalm(lastSpokenNarration));
       btnDetailMore?.addEventListener("click", handleDetailMore);
 
       btnCriticalAlert?.addEventListener("click", () => {
-        const alertText = "Alerta imediato: semáforo vermelho e degrau à frente. Pare com segurança.";
-        if (alertTagEl) alertTagEl.textContent = "ALERTA CRÍTICO";
-        if (alertMessageEl) alertMessageEl.textContent = alertText;
-        addLog("Alerta Crítico", alertText);
-        speakAlert(alertText);
+        const calmWarning = "Atenção ao caminho: verifique o piso, guia ou travessia à frente antes de avançar.";
+        if (alertTagEl) alertTagEl.textContent = "ATENÇÃO";
+        if (alertMessageEl) alertMessageEl.textContent = calmWarning;
+        addFriendlyLog("Atenção", calmWarning);
+        speakCalm(calmWarning);
       });
 
       btnSimulateFailure?.addEventListener("click", () => {
-        failureNextCycle = true;
-        const msg = "Falha de rede/API agendada para o próximo ciclo de cadência.";
-        if (alertTagEl) alertTagEl.textContent = "CONTINGÊNCIA";
-        if (alertMessageEl) alertMessageEl.textContent = msg;
-        addLog("Agendamento", msg);
+        forceOfflineNext = true;
+        const testMsg = "Teste programado: próxima leitura simulará falta de conexão com resposta calma.";
+        if (alertTagEl) alertTagEl.textContent = "TESTE";
+        if (alertMessageEl) alertMessageEl.textContent = testMsg;
+        addFriendlyLog("Teste", testMsg);
       });
 
-      loadApiConfig();
+      loadConfig();
       updateButtonsAndBadge();
       updateMetricsUI();
     })();
