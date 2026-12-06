@@ -4,128 +4,140 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="description" content="Olhar ao Vivo — Passeio Seguro (IBRTEC): apoio contínuo por áudio para deslocamento a pé em rua e praça." />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Olhar Passeio" />
-  <title>Olhar ao Vivo — Passeio Seguro (IBRTEC)</title>
+  <meta name="description" content="Olhar ao Vivo — Passeio: apoio contínuo por voz e alertas para rua e praça (IBRTEC)." />
+  <title>Olhar ao Vivo — Passeio</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192.png" />
   <link rel="apple-touch-icon" href="./pwa-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <main class="app">
-    <header class="header">
-      <div>
-        <h1>Olhar ao Vivo — Passeio</h1>
-        <p class="subtitle">IBRTEC • Apoio contínuo para rua e praça</p>
+  <main class="app" id="appRoot">
+    <header class="top-header" aria-label="Cabeçalho da aplicação">
+      <div class="brand-header">
+        <img src="./pwa-192.png" alt="Logomarca IBRTEC" class="brand-logo" />
+        <div class="brand-titles">
+          <h1>Olhar ao Vivo — Passeio</h1>
+          <p class="subtitle">IBRTEC • Apoio contínuo para rua e praça</p>
+        </div>
       </div>
-      <span id="statusBadge" class="badge badge-idle">Parado</span>
+      <span id="statusBadge" class="status-badge" role="status" aria-live="polite">Parado</span>
     </header>
 
-    <section class="card controls" aria-label="Configuração da sessão">
-      <div class="grid-2">
-        <label class="field">
-          <span>Duração da sessão (minutos)</span>
-          <select id="durationSelect">
-            <option value="1">1 min (teste rápido)</option>
+    <section class="voice-bar" aria-label="Comando por voz e acessibilidade">
+      <button
+        id="btnVoiceCommand"
+        type="button"
+        class="voice-btn"
+        aria-pressed="false"
+        aria-label="Ativar ou desativar comando por voz"
+      >
+        🎙️ Ativar Comando por Voz
+      </button>
+      <span id="voiceStatusText" class="voice-status" role="status" aria-live="polite">
+        Comando por voz desligado.
+      </span>
+    </section>
+
+    <section class="card control-card" aria-label="Configuração e controle da sessão">
+      <div class="controls-grid">
+        <div class="field-group">
+          <label for="durationSelect">Duração da sessão (minutos)</label>
+          <select id="durationSelect" aria-label="Duração da sessão em minutos">
             <option value="5">5 min</option>
             <option value="10">10 min</option>
+            <option value="15">15 min</option>
             <option value="20" selected>20 min (padrão)</option>
-            <option value="30">30 min</option>
-            <option value="45">45 min</option>
           </select>
-        </label>
+        </div>
 
-        <label class="field">
-          <span>Cadência de relato (segundos)</span>
-          <select id="cadenceSelect">
+        <div class="field-group">
+          <label for="cadenceSelect">Cadência de relato (segundos)</label>
+          <select id="cadenceSelect" aria-label="Cadência de relato em segundos">
+            <option value="5">5 segundos</option>
             <option value="10" selected>10 segundos (padrão)</option>
             <option value="15">15 segundos</option>
-            <option value="20">20 segundos</option>
+            <option value="30">30 segundos</option>
           </select>
-        </label>
-      </div>
+        </div>
 
-      <div class="grid-2">
-        <label class="field">
-          <span>Modo de operação</span>
-          <select id="modeSelect">
+        <div class="field-group">
+          <label for="modeSelect">Modo de operação</label>
+          <select id="modeSelect" aria-label="Modo de operação">
             <option value="simulation" selected>Modo Simulação (sem câmera/API)</option>
-            <option value="live">Modo Rua / Câmera Contínua</option>
+            <option value="camera">Modo Câmera / API</option>
           </select>
-        </label>
+        </div>
 
-        <label class="field">
-          <span>Velocidade da simulação</span>
-          <select id="simSpeedSelect">
+        <div class="field-group">
+          <label for="speedSelect">Velocidade da simulação</label>
+          <select id="speedSelect" aria-label="Velocidade da simulação">
             <option value="1" selected>1x (tempo real — 10s reais)</option>
-            <option value="10">10x (10s virtuais a cada 1s)</option>
-            <option value="60">60x (10s virtuais a cada ~167ms)</option>
+            <option value="2">2x</option>
+            <option value="5">5x</option>
           </select>
-        </label>
-      </div>
-
-      <div class="btn-row">
-        <button id="startBtn" class="btn btn-primary" type="button">Iniciar Sessão</button>
-        <button id="pauseBtn" class="btn btn-secondary" type="button" disabled>Pausar</button>
-        <button id="stopBtn" class="btn btn-danger" type="button" disabled>Encerrar</button>
-      </div>
-    </section>
-
-    <section class="card telemetry" aria-label="Estado da sessão">
-      <div class="telemetry-item">
-        <span class="label">Tempo restante</span>
-        <strong id="remainingTime" class="value">20:00</strong>
-      </div>
-      <div class="telemetry-item">
-        <span class="label">Tempo simulado / decorrido</span>
-        <strong id="elapsedTime" class="value">00:00</strong>
-      </div>
-      <div class="telemetry-item">
-        <span class="label">Ciclos / Falhas API</span>
-        <strong id="cycleStats" class="value">0 ciclos • 0 falhas</strong>
-      </div>
-    </section>
-
-    <section class="card live-preview" aria-label="Câmera e diagnóstico">
-      <div class="video-wrap">
-        <video id="cameraVideo" autoplay playsinline muted></video>
-        <canvas id="captureCanvas" class="hidden"></canvas>
-        <div id="simOverlay" class="sim-overlay">
-          <span>Modo Simulação Ativo</span>
-          <small id="simScenarioLabel">Aguardando início...</small>
         </div>
       </div>
 
-      <div class="speech-box" aria-live="polite">
-        <div class="speech-meta">
-          <span id="priorityTag" class="tag tag-normal">CONTEXTO</span>
-          <span id="speechState">Voz livre</span>
-        </div>
-        <p id="lastSpokenText" class="spoken-text">Nenhum relato emitido ainda.</p>
-      </div>
-
-      <div class="btn-row">
-        <button id="testAlertBtn" class="btn btn-warning" type="button">Testar Alerta Crítico (Semáforo/Degrau)</button>
-        <button id="testNetErrorBtn" class="btn btn-secondary" type="button">Simular Falha de Rede/API</button>
+      <div class="actions-row" role="group" aria-label="Ações da sessão">
+        <button id="btnStart" type="button" class="btn btn-primary">Iniciar Sessão</button>
+        <button id="btnPause" type="button" class="btn btn-secondary" disabled>Pausar</button>
+        <button id="btnStop" type="button" class="btn btn-danger" disabled>Encerrar</button>
       </div>
     </section>
 
-    <section class="card" aria-label="Histórico recente de relatos">
+    <section class="card metrics-card" aria-label="Indicadores da sessão">
+      <div class="metrics-grid">
+        <div class="metric-item">
+          <span class="metric-label">Tempo restante</span>
+          <strong id="remainingTime" class="metric-value">20:00</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Tempo simulado / decorrido</span>
+          <strong id="elapsedTime" class="metric-value">00:00</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Ciclos / Falhas API</span>
+          <strong id="cyclesSummary" class="metric-value">0 ciclos • 0 falhas</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="card live-card" aria-label="Monitoramento e alertas">
+      <div id="simulationViewport" class="sim-viewport">
+        <div class="sim-title">Modo Simulação Ativo</div>
+        <div id="simulationSubtext" class="sim-subtext">Aguardando início...</div>
+      </div>
+
+      <div id="alertBox" class="alert-box" role="region" aria-live="assertive" aria-label="Relato e alerta atual">
+        <div class="alert-header">
+          <span id="alertTag" class="alert-tag">CONTEXTO</span>
+          <span class="voice-mode-label">Voz livre</span>
+        </div>
+        <p id="alertMessage" class="alert-message">Nenhum relato emitido ainda.</p>
+      </div>
+
+      <div class="secondary-actions">
+        <button id="btnCriticalAlert" type="button" class="btn btn-warning">
+          Testar Alerta Crítico (Semáforo/Degrau)
+        </button>
+        <button id="btnSimulateFailure" type="button" class="btn btn-outline">
+          Simular Falha de Rede/API
+        </button>
+      </div>
+    </section>
+
+    <section class="card log-card" aria-label="Registro de eventos">
       <h2>Registro de Eventos (mais recentes primeiro)</h2>
-      <ul id="eventLog" class="event-log"></ul>
+      <ul id="eventLogList" class="event-log-list" aria-live="polite"></ul>
     </section>
   </main>
 
-  <script type="module" src="./js/sessionEngine.js"></script>
+  <script src="./js/voice-command.js" defer></script>
   <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./service-worker.js').catch((err) => {
-          console.warn('Falha ao registrar Service Worker:', err);
-        });
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js").catch(() => {});
       });
     }
   </script>
