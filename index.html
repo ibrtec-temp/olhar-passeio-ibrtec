@@ -141,6 +141,242 @@
     </section>
   </main>
 
+  <script>
+    (() => {
+      const durationSelect = document.getElementById("durationSelect");
+      const cadenceSelect = document.getElementById("cadenceSelect");
+      const modeSelect = document.getElementById("modeSelect");
+      const speedSelect = document.getElementById("speedSelect");
+
+      const btnStart = document.getElementById("btnStart");
+      const btnPause = document.getElementById("btnPause");
+      const btnStop = document.getElementById("btnStop");
+      const btnCriticalAlert = document.getElementById("btnCriticalAlert");
+      const btnSimulateFailure = document.getElementById("btnSimulateFailure");
+
+      const statusBadge = document.getElementById("statusBadge");
+      const remainingTimeEl = document.getElementById("remainingTime");
+      const elapsedTimeEl = document.getElementById("elapsedTime");
+      const cyclesSummaryEl = document.getElementById("cyclesSummary");
+      const simulationSubtextEl = document.getElementById("simulationSubtext");
+      const alertTagEl = document.getElementById("alertTag");
+      const alertMessageEl = document.getElementById("alertMessage");
+      const eventLogListEl = document.getElementById("eventLogList");
+
+      const scenarios = [
+        "Calçada regular à frente, fluxo livre de pedestres.",
+        "Aproximação de guia e sarjeta a cerca de dois passos.",
+        "Poste ou obstáculo lateral à direita; mantenha o centro da faixa.",
+        "Faixa de pedestres sinalizada adiante com movimento moderado.",
+        "Área aberta de praça com banco e canteiro à esquerda."
+      ];
+
+      let totalSeconds = (Number(durationSelect?.value) || 20) * 60;
+      let remainingSeconds = totalSeconds;
+      let elapsedSeconds = 0;
+      let cycles = 0;
+      let apiFailures = 0;
+      let failureNextCycle = false;
+      let state = "stopped";
+      let tickTimer = null;
+      let cadenceAccumulator = 0;
+
+      function formatMMSS(sec) {
+        const safe = Math.max(0, Math.floor(sec));
+        const mm = String(Math.floor(safe / 60)).padStart(2, "0");
+        const ss = String(safe % 60).padStart(2, "0");
+        return `${mm}:${ss}`;
+      }
+
+      function speakAlert(text) {
+        if (!("speechSynthesis" in window) || !text) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = "pt-BR";
+          utter.rate = 1.05;
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
+
+      function addLog(tag, message) {
+        if (!eventLogListEl) return;
+        const li = document.createElement("li");
+        li.textContent = `[${formatMMSS(elapsedSeconds)}] ${tag}: ${message}`;
+        eventLogListEl.prepend(li);
+        while (eventLogListEl.children.length > 30) {
+          eventLogListEl.removeChild(eventLogListEl.lastChild);
+        }
+      }
+
+      function updateMetricsUI() {
+        if (remainingTimeEl) remainingTimeEl.textContent = formatMMSS(remainingSeconds);
+        if (elapsedTimeEl) elapsedTimeEl.textContent = formatMMSS(elapsedSeconds);
+        if (cyclesSummaryEl) {
+          cyclesSummaryEl.textContent = `${cycles} ciclos • ${apiFailures} falhas`;
+        }
+      }
+
+      function updateButtonsAndBadge() {
+        if (statusBadge) {
+          statusBadge.textContent =
+            state === "running" ? "ATIVO" : state === "paused" ? "PAUSADO" : "PARADO";
+        }
+        if (btnStart) btnStart.disabled = state === "running";
+        if (btnPause) {
+          btnPause.disabled = state === "stopped";
+          btnPause.textContent = state === "paused" ? "Retomar" : "Pausar";
+        }
+        if (btnStop) btnStop.disabled = state === "stopped";
+      }
+
+      function runSimulationCycle() {
+        cycles += 1;
+        const modeLabel = modeSelect?.value === "camera" ? "Câmera/API" : "Simulação";
+        if (failureNextCycle) {
+          failureNextCycle = false;
+          apiFailures += 1;
+          const msg = `Falha temporária de rede/API no ${modeLabel}. Mantendo modo local de segurança.`;
+          if (alertTagEl) alertTagEl.textContent = "FALHA API";
+          if (alertMessageEl) alertMessageEl.textContent = msg;
+          if (simulationSubtextEl) simulationSubtextEl.textContent = `Contingência ativa (ciclo #${cycles})`;
+          addLog("Falha API", msg);
+          speakAlert(msg);
+          updateMetricsUI();
+          return;
+        }
+
+        const phrase = scenarios[(cycles - 1) % scenarios.length];
+        if (simulationSubtextEl) {
+          simulationSubtextEl.textContent = `${phrase} (ciclo #${cycles})`;
+        }
+        if (alertTagEl) alertTagEl.textContent = "CONTEXTO";
+        if (alertMessageEl) alertMessageEl.textContent = phrase;
+        addLog("Relato", phrase);
+        speakAlert(phrase);
+        updateMetricsUI();
+      }
+
+      function tick() {
+        if (state !== "running") return;
+        const speed = Number(speedSelect?.value) || 1;
+        const cadence = Number(cadenceSelect?.value) || 10;
+
+        elapsedSeconds += speed;
+        remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
+        cadenceAccumulator += speed;
+
+        if (cadenceAccumulator >= cadence) {
+          cadenceAccumulator = 0;
+          runSimulationCycle();
+        }
+
+        updateMetricsUI();
+
+        if (remainingSeconds <= 0) {
+          stopSession(true);
+        }
+      }
+
+      function startSession() {
+        if (state === "stopped") {
+          totalSeconds = (Number(durationSelect?.value) || 20) * 60;
+          remainingSeconds = totalSeconds;
+          elapsedSeconds = 0;
+          cycles = 0;
+          apiFailures = 0;
+          cadenceAccumulator = 0;
+          if (eventLogListEl) eventLogListEl.innerHTML = "";
+        }
+
+        state = "running";
+        updateButtonsAndBadge();
+        updateMetricsUI();
+
+        const startMsg = "Sessão iniciada. Apoio ativo por voz.";
+        if (simulationSubtextEl) simulationSubtextEl.textContent = "Sessão em andamento...";
+        if (alertTagEl) alertTagEl.textContent = "INÍCIO";
+        if (alertMessageEl) alertMessageEl.textContent = startMsg;
+        addLog("Sessão", startMsg);
+
+        if (cycles === 0) {
+          runSimulationCycle();
+        }
+
+        clearInterval(tickTimer);
+        tickTimer = setInterval(tick, 1000);
+      }
+
+      function pauseSession() {
+        if (state === "running") {
+          state = "paused";
+          clearInterval(tickTimer);
+          updateButtonsAndBadge();
+          const msg = "Sessão pausada.";
+          if (simulationSubtextEl) simulationSubtextEl.textContent = msg;
+          addLog("Pausa", msg);
+          speakAlert(msg);
+        } else if (state === "paused") {
+          state = "running";
+          updateButtonsAndBadge();
+          const msg = "Sessão retomada.";
+          if (simulationSubtextEl) simulationSubtextEl.textContent = msg;
+          addLog("Retomada", msg);
+          speakAlert(msg);
+          clearInterval(tickTimer);
+          tickTimer = setInterval(tick, 1000);
+        }
+      }
+
+      function stopSession(completed = false) {
+        state = "stopped";
+        clearInterval(tickTimer);
+        cadenceAccumulator = 0;
+        remainingSeconds = (Number(durationSelect?.value) || 20) * 60;
+        updateButtonsAndBadge();
+        updateMetricsUI();
+
+        const msg = completed ? "Sessão concluída." : "Sessão encerrada.";
+        if (simulationSubtextEl) simulationSubtextEl.textContent = "Aguardando início...";
+        if (alertTagEl) alertTagEl.textContent = "ENCERRADO";
+        if (alertMessageEl) alertMessageEl.textContent = msg;
+        addLog("Encerramento", msg);
+        speakAlert(msg);
+      }
+
+      durationSelect?.addEventListener("change", () => {
+        if (state === "stopped") {
+          totalSeconds = (Number(durationSelect.value) || 20) * 60;
+          remainingSeconds = totalSeconds;
+          updateMetricsUI();
+        }
+      });
+
+      btnStart?.addEventListener("click", startSession);
+      btnPause?.addEventListener("click", pauseSession);
+      btnStop?.addEventListener("click", () => stopSession(false));
+
+      btnCriticalAlert?.addEventListener("click", () => {
+        const alertText = "Alerta imediato: semáforo vermelho e degrau à frente. Pare com segurança.";
+        if (alertTagEl) alertTagEl.textContent = "ALERTA CRÍTICO";
+        if (alertMessageEl) alertMessageEl.textContent = alertText;
+        addLog("Alerta Crítico", alertText);
+        speakAlert(alertText);
+      });
+
+      btnSimulateFailure?.addEventListener("click", () => {
+        failureNextCycle = true;
+        const msg = "Falha de rede/API agendada para o próximo ciclo de cadência.";
+        if (alertTagEl) alertTagEl.textContent = "CONTINGÊNCIA";
+        if (alertMessageEl) alertMessageEl.textContent = msg;
+        addLog("Agendamento", msg);
+      });
+
+      updateButtonsAndBadge();
+      updateMetricsUI();
+    })();
+  </script>
+
   <script src="./js/voice-command.js" defer></script>
   <script>
     if ("serviceWorker" in navigator) {
