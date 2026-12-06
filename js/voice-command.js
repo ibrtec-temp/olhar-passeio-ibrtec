@@ -5,276 +5,244 @@
   const btnVoice = document.getElementById("btnVoiceCommand");
   const statusVoice = document.getElementById("voiceStatusText");
 
-  function speak(text) {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "pt-BR";
-    utter.rate = 1.02;
+  let recognition = null;
+  let isListening = false;
+  let isSpeaking = false;
+  let lastCommandText = "";
+  let lastCommandTime = 0;
+  let lastSpokenText = "";
+  let lastSpokenTime = 0;
 
-    if (recognition && listening) {
-      try {
-        pausedBySpeech = true;
-        recognition.stop();
-      } catch (_) {}
-    }
+  function speakOnce(text) {
+    if (!("speechSynthesis" in window) || !text) return;
+    const now = Date.now();
+    if (text === lastSpokenText && now - lastSpokenTime < 4000) return;
 
-    utter.onend = () => {
-      pausedBySpeech = false;
-      if (listening && recognition) {
+    lastSpokenText = text;
+    lastSpokenTime = now;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "pt-BR";
+      utter.rate = 1.02;
+
+      isSpeaking = true;
+      if (recognition && isListening) {
         try {
-          recognition.start();
+          recognition.abort();
         } catch (_) {}
       }
-    };
 
-    window.speechSynthesis.speak(utter);
+      utter.onend = () => {
+        isSpeaking = false;
+      };
+      utter.onerror = () => {
+        isSpeaking = false;
+      };
+
+      window.speechSynthesis.speak(utter);
+    } catch (_) {
+      isSpeaking = false;
+    }
   }
 
   function setStatus(msg) {
     if (statusVoice) statusVoice.textContent = msg;
   }
 
-  function findSelectByHint(hints) {
-    const selects = Array.from(document.querySelectorAll("select"));
-    for (const sel of selects) {
-      const labelText = (
-        sel.getAttribute("aria-label") ||
-        sel.closest("label")?.textContent ||
-        sel.parentElement?.textContent ||
-        sel.id ||
-        sel.name ||
-        ""
-      ).toLowerCase();
-      if (hints.some((h) => labelText.includes(h))) return sel;
-    }
-    return null;
+  function setButtonState(listening) {
+    isListening = listening;
+    if (!btnVoice) return;
+    btnVoice.classList.toggle("voice-active", listening);
+    btnVoice.setAttribute("aria-pressed", String(listening));
+    btnVoice.textContent = listening ? "🎙️ Ouvindo..." : "🎙️ Comando por Voz";
   }
 
-  function findButtonByHint(hints) {
-    const buttons = Array.from(
-      document.querySelectorAll("button, [role='button']")
-    );
-    for (const btn of buttons) {
-      if (btn.id === "btnVoiceCommand") continue;
-      const txt = (
-        btn.getAttribute("aria-label") ||
-        btn.textContent ||
-        btn.id ||
-        ""
-      ).toLowerCase();
-      if (hints.some((h) => txt.includes(h))) return btn;
-    }
-    return null;
+  function selectByNumber(selectEl, num) {
+    if (!selectEl || num === null || Number.isNaN(num)) return false;
+    const match = Array.from(selectEl.options).find((opt) => {
+      const m = `${opt.value} ${opt.textContent}`.match(/\d+/);
+      return m && Number(m[0]) === Number(num);
+    });
+    if (!match) return false;
+    selectEl.value = match.value;
+    selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
   }
 
-  function selectOptionByNumberOrText(selectEl, targetValue, fallbackKeywords = []) {
+  function selectByKeyword(selectEl, keywords) {
     if (!selectEl) return false;
-    const options = Array.from(selectEl.options);
-
-    if (targetValue !== null && targetValue !== undefined) {
-      const numMatch = options.find((opt) => {
-        const combined = `${opt.value} ${opt.textContent}`.toLowerCase();
-        const digits = combined.match(/\d+/);
-        return digits && Number(digits[0]) === Number(targetValue);
-      });
-      if (numMatch) {
-        selectEl.value = numMatch.value;
-        selectEl.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
-      }
-    }
-
-    if (fallbackKeywords.length > 0) {
-      const kwMatch = options.find((opt) => {
-        const txt = `${opt.value} ${opt.textContent}`.toLowerCase();
-        return fallbackKeywords.some((k) => txt.includes(k));
-      });
-      if (kwMatch) {
-        selectEl.value = kwMatch.value;
-        selectEl.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
-      }
-    }
-    return false;
+    const match = Array.from(selectEl.options).find((opt) => {
+      const txt = `${opt.value} ${opt.textContent}`.toLowerCase();
+      return keywords.some((k) => txt.includes(k));
+    });
+    if (!match) return false;
+    selectEl.value = match.value;
+    selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
   }
 
-  function executeVoiceCommand(rawTranscript) {
-    const cmd = rawTranscript.toLowerCase().trim();
-    setStatus(`Ouvido: "${rawTranscript}"`);
+  function handleCommand(rawText) {
+    const cleaned = (rawText || "").toLowerCase().trim();
+    if (!cleaned) return;
 
-    const numMatch = cmd.match(/\b(\d+)\b/);
+    const now = Date.now();
+    if (cleaned === lastCommandText && now - lastCommandTime < 3500) {
+      return;
+    }
+    lastCommandText = cleaned;
+    lastCommandTime = now;
+
+    setStatus(`Comando: "${rawText.trim()}"`);
+
+    const numMatch = cleaned.match(/\b(\d+)\b/);
     const num = numMatch ? Number(numMatch[1]) : null;
 
-    // 1. Duração da sessão
-    if (cmd.includes("duração") || cmd.includes("duracao") || cmd.includes("minutos") || cmd.includes("minuto")) {
-      const selDuracao = findSelectByHint(["duração", "duracao", "minuto"]);
-      if (selectOptionByNumberOrText(selDuracao, num)) {
-        speak(`Duração ajustada${num ? ` para ${num} minutos` : ""}.`);
+    if (cleaned.includes("duração") || cleaned.includes("duracao") || cleaned.includes("minuto")) {
+      const sel = document.getElementById("durationSelect");
+      if (selectByNumber(sel, num)) {
+        speakOnce(`Duração ${num} minutos.`);
         return;
       }
     }
 
-    // 2. Cadência de relato
-    if (cmd.includes("cadência") || cmd.includes("cadencia") || cmd.includes("segundos") || cmd.includes("segundo")) {
-      const selCadencia = findSelectByHint(["cadência", "cadencia", "segundo"]);
-      if (selectOptionByNumberOrText(selCadencia, num)) {
-        speak(`Cadência ajustada${num ? ` para ${num} segundos` : ""}.`);
+    if (cleaned.includes("cadência") || cleaned.includes("cadencia") || cleaned.includes("segundo")) {
+      const sel = document.getElementById("cadenceSelect");
+      if (selectByNumber(sel, num)) {
+        speakOnce(`Cadência ${num} segundos.`);
         return;
       }
     }
 
-    // 3. Modo de operação
-    if (cmd.includes("modo")) {
-      const selModo = findSelectByHint(["modo", "operação", "operacao"]);
-      if (cmd.includes("simula")) {
-        selectOptionByNumberOrText(selModo, null, ["simula"]);
-        speak("Modo simulação selecionado.");
-        return;
-      }
-      if (cmd.includes("câmera") || cmd.includes("camera") || cmd.includes("api")) {
-        selectOptionByNumberOrText(selModo, null, ["câmera", "camera", "api"]);
-        speak("Modo câmera e API selecionado.");
+    if (cleaned.includes("velocidade") || /\b[1-9]\s*x\b/.test(cleaned)) {
+      const xMatch = cleaned.match(/\b([1-9])\s*x\b/);
+      const vel = xMatch ? Number(xMatch[1]) : num;
+      const sel = document.getElementById("speedSelect");
+      if (selectByNumber(sel, vel)) {
+        speakOnce(`Velocidade ${vel}x.`);
         return;
       }
     }
 
-    // 4. Velocidade da simulação
-    if (cmd.includes("velocidade") || /\b[1-9]\s*x\b/.test(cmd)) {
-      const xMatch = cmd.match(/\b([1-9])\s*x\b/);
-      const velNum = xMatch ? Number(xMatch[1]) : num;
-      const selVel = findSelectByHint(["velocidade"]);
-      if (selectOptionByNumberOrText(selVel, velNum)) {
-        speak(`Velocidade ajustada${velNum ? ` para ${velNum}x` : ""}.`);
+    if (cleaned.includes("simula")) {
+      const sel = document.getElementById("modeSelect");
+      if (selectByKeyword(sel, ["simula"])) {
+        speakOnce("Modo simulação.");
         return;
       }
     }
 
-    // 5. Alerta crítico
-    if (cmd.includes("alerta") || cmd.includes("semáforo") || cmd.includes("semaforo") || cmd.includes("degrau")) {
-      const btnAlerta = findButtonByHint(["alerta", "crítico", "critico", "semáforo", "degrau"]);
-      if (btnAlerta) {
-        btnAlerta.click();
+    if (cleaned.includes("câmera") || cleaned.includes("camera") || cleaned.includes("api")) {
+      const sel = document.getElementById("modeSelect");
+      if (selectByKeyword(sel, ["camera", "câmera", "api"])) {
+        speakOnce("Modo câmera e API.");
         return;
       }
     }
 
-    // 6. Iniciar sessão
-    if (cmd.includes("iniciar") || cmd.includes("começar") || cmd.includes("comecar")) {
-      const btnIniciar = findButtonByHint(["iniciar", "começar", "comecar"]);
-      if (btnIniciar) {
-        btnIniciar.click();
-        speak("Sessão iniciada.");
+    if (cleaned.includes("alerta") || cleaned.includes("semáforo") || cleaned.includes("semaforo") || cleaned.includes("degrau")) {
+      const btn = document.getElementById("btnCriticalAlert");
+      if (btn) {
+        btn.click();
+        speakOnce("Alerta crítico disparado.");
         return;
       }
     }
 
-    // 7. Pausar / Retomar
-    if (cmd.includes("pausar") || cmd.includes("pausa")) {
-      const btnPausar = findButtonByHint(["pausar", "retomar", "continuar"]);
-      if (btnPausar) {
-        btnPausar.click();
-        speak("Comando de pausa executado.");
+    if (cleaned.includes("iniciar") || cleaned.includes("começar") || cleaned.includes("comecar")) {
+      const btn = document.getElementById("btnStart");
+      if (btn && !btn.disabled) {
+        btn.click();
+        speakOnce("Sessão iniciada.");
         return;
       }
     }
 
-    // 8. Encerrar / Parar
-    if (cmd.includes("encerrar") || cmd.includes("finalizar") || cmd.includes("parar sessão") || cmd.includes("parar sessao")) {
-      const btnEncerrar = findButtonByHint(["encerrar", "finalizar"]);
-      if (btnEncerrar) {
-        btnEncerrar.click();
-        speak("Sessão encerrada.");
+    if (cleaned.includes("pausar") || cleaned.includes("pausa")) {
+      const btn = document.getElementById("btnPause");
+      if (btn && !btn.disabled) {
+        btn.click();
+        speakOnce("Pausado.");
         return;
       }
     }
 
-    speak(`Comando não reconhecido: ${rawTranscript}. Diga iniciar sessão, duração, cadência, velocidade ou alerta crítico.`);
+    if (cleaned.includes("encerrar") || cleaned.includes("parar")) {
+      const btn = document.getElementById("btnStop");
+      if (btn && !btn.disabled) {
+        btn.click();
+        speakOnce("Sessão encerrada.");
+        return;
+      }
+    }
+
+    setStatus(`Não reconhecido: "${rawText.trim()}"`);
+    speakOnce("Comando não reconhecido.");
   }
-
-  let recognition = null;
-  let listening = false;
-  let pausedBySpeech = false;
 
   if (!SpeechRecognition) {
     if (btnVoice) {
       btnVoice.disabled = true;
-      btnVoice.textContent = "Voz indisponível neste navegador";
+      btnVoice.textContent = "Voz indisponível";
     }
-    setStatus("Reconhecimento de voz não suportado neste navegador.");
+    setStatus("Voz não suportada neste navegador.");
     return;
   }
 
   recognition = new SpeechRecognition();
   recognition.lang = "pt-BR";
-  recognition.continuous = true;
+  recognition.continuous = false;
   recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
 
   recognition.onstart = () => {
-    listening = true;
-    if (btnVoice) {
-      btnVoice.classList.add("voice-active");
-      btnVoice.setAttribute("aria-pressed", "true");
-      btnVoice.textContent = "🎙️ Ouvindo (fale um comando)";
-    }
-    setStatus("Microfone ativo em português.");
+    setButtonState(true);
+    setStatus("Ouvindo um comando...");
   };
 
   recognition.onresult = (event) => {
-    const lastResult = event.results[event.results.length - 1];
-    if (lastResult && lastResult.isFinal) {
-      executeVoiceCommand(lastResult[0].transcript);
+    const res = event.results && event.results[0] && event.results[0][0];
+    if (res && res.transcript) {
+      handleCommand(res.transcript);
     }
   };
 
   recognition.onerror = (event) => {
-    if (pausedBySpeech) return;
+    setButtonState(false);
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-      listening = false;
-      if (btnVoice) {
-        btnVoice.classList.remove("voice-active");
-        btnVoice.setAttribute("aria-pressed", "false");
-        btnVoice.textContent = "🎙️ Ativar Comando por Voz";
-      }
       setStatus("Permissão de microfone negada.");
-      speak("Permissão de microfone negada. Libere o microfone no navegador.");
-    } else if (event.error !== "no-speech") {
-      setStatus(`Aviso de voz: ${event.error}`);
+      speakOnce("Permissão de microfone negada.");
+    } else if (event.error === "no-speech") {
+      setStatus("Nenhuma fala detectada. Toque para tentar de novo.");
+    } else {
+      setStatus(`Voz encerrada (${event.error}). Toque novamente.`);
     }
   };
 
   recognition.onend = () => {
-    if (listening && !pausedBySpeech) {
-      try {
-        recognition.start();
-      } catch (_) {}
-    } else if (!listening) {
-      if (btnVoice) {
-        btnVoice.classList.remove("voice-active");
-        btnVoice.setAttribute("aria-pressed", "false");
-        btnVoice.textContent = "🎙️ Ativar Comando por Voz";
-      }
-      setStatus("Comando por voz desligado.");
+    setButtonState(false);
+    if (!isSpeaking && statusVoice && statusVoice.textContent.startsWith("Ouvindo")) {
+      setStatus("Pronto. Toque para falar um comando.");
     }
   };
 
   if (btnVoice) {
     btnVoice.addEventListener("click", () => {
-      if (!listening) {
-        listening = true;
-        try {
-          recognition.start();
-          speak("Comando por voz ativado.");
-        } catch (err) {
-          listening = false;
-          setStatus("Não foi possível iniciar o microfone.");
-        }
-      } else {
-        listening = false;
+      if (isListening) {
         try {
           recognition.stop();
         } catch (_) {}
-        speak("Comando por voz desativado.");
+        setButtonState(false);
+        setStatus("Microfone parado.");
+        return;
+      }
+
+      try {
+        recognition.start();
+      } catch (_) {
+        setButtonState(false);
+        setStatus("Toque novamente para ativar o microfone.");
       }
     });
   }
